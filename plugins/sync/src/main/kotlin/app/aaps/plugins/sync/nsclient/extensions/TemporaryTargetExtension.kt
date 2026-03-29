@@ -56,9 +56,8 @@ fun TT.Companion.fromJson(jsonObject: JSONObject, profileUtil: ProfileUtil): TT?
 fun TT.toJson(isAdd: Boolean, dateUtil: DateUtil, profileUtil: ProfileUtil): JSONObject =
     JSONObject()
         .put("eventType", TE.Type.TEMPORARY_TARGET.text)
-        .put("duration", T.msecs(duration).mins())
-        .put("durationInMilliseconds", duration)
         .put("isValid", isValid)
+        .put("durationInMilliseconds", duration)
         .put("created_at", dateUtil.toISOString(timestamp))
         .put("timestamp", timestamp)
         .put("enteredBy", "AndroidAPS").also {

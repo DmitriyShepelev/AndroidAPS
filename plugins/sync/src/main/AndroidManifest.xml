@@ -2,7 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="app.aaps.weardata.permission" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
+    <!-- Query for timer/clock apps (required for Android 11+) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SET_TIMER" />
+        </intent>
+    </queries>
 
     <permission
         android:name="app.aaps.weardata.permission"
@@ -49,6 +60,23 @@
             </intent-filter>
         </receiver>
 
+        <!-- Barcode Scanner Activity for Meal Logger -->
+        <activity
+            android:name=".meallogger.BarcodeScannerActivity"
+            android:exported="false"
+            android:label="Scan Barcode"
+            android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar"
+            android:screenOrientation="portrait" />
+
+        <!-- Insulin Timer Alarm Receiver for Meal Logger -->
+        <receiver
+            android:name=".meallogger.InsulinTimerReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.aaps.INSULIN_TIMER_ALARM" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

@@ -193,6 +193,7 @@ data class UserEntry(
         Garmin,
         Database,           //for PersistenceLayer
         Unknown,            //if necessary
+        MealLogger,         //From MealLogger plugin
         ;
 
         companion object {

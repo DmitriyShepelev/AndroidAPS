@@ -2,6 +2,7 @@ package app.aaps.plugins.sync.nsclientV3.extensions
 
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.IDs
+import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.nssdk.localmodel.treatment.NSBolus
 import app.aaps.core.nssdk.mapper.convertToRemoteAndBack
@@ -51,5 +52,12 @@ internal class BolusExtensionKtTest {
         bolus2 = (bolus.toNSBolus().convertToRemoteAndBack() as NSBolus).toBolus()
         assertThat(bolus.contentEqualsTo(bolus2)).isTrue()
         assertThat(bolus.ids.contentEqualsTo(bolus2.ids)).isTrue()
+
+        // Upload-only fields present in NS model when ICfg is set
+        val withCfg = bolus.copy()
+        withCfg.icfg = ICfg(insulinLabel = "Lyumjev", insulinEndTime = 4 * 3600000L, peak = 45L * 60000L)
+        val ns = withCfg.toNSBolus()
+        assertThat(ns.insulinType).isEqualTo("Lyumjev")
+        assertThat(ns.insulinConfiguration).isNotNull()
     }
 }

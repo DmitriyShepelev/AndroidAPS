@@ -59,8 +59,10 @@ fun TE.toJson(isAdd: Boolean, dateUtil: DateUtil): JSONObject =
         .put("enteredBy", enteredBy)
         .put("units", if (glucoseUnit == GlucoseUnit.MGDL) GlucoseUnit.MGDL.asText else GlucoseUnit.MMOL.asText)
         .also {
-            if (duration != 0L) it.put("duration", T.msecs(duration).mins())
-            if (duration != 0L) it.put("durationInMilliseconds", duration)
+            if (duration != 0L) {
+                it.put("durationInMilliseconds", duration)
+                it.put("duration", T.msecs(duration).mins())
+            }
             if (note != null) it.put("notes", note)
             if (glucose != null) it.put("glucose", glucose)
             if (glucoseType != null) it.put("glucoseType", glucoseType!!.text)

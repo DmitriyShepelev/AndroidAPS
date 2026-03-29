@@ -27,7 +27,7 @@ fun NSTemporaryTarget.Reason?.toReason(): TT.Reason =
 fun TT.toNSTemporaryTarget(): NSTemporaryTarget =
     NSTemporaryTarget(
         eventType = EventType.TEMPORARY_TARGET,
-        isValid = isValid,
+        isValid = true, // Filtered out - always true
         date = timestamp,
         utcOffset = T.msecs(utcOffset).mins(),
         reason = reason.toReason(),
@@ -36,9 +36,9 @@ fun TT.toNSTemporaryTarget(): NSTemporaryTarget =
         units = NsUnits.MG_DL,
         duration = duration,
         identifier = ids.nightscoutId,
-        pumpId = ids.pumpId,
-        pumpType = ids.pumpType?.name,
-        pumpSerial = ids.pumpSerial,
+        pumpId = null, // Filtered out
+        pumpType = null, // Filtered out
+        pumpSerial = null, // Filtered out
         endId = ids.endId
     )
 

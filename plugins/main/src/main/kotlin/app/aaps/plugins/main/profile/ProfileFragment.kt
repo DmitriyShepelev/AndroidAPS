@@ -279,6 +279,10 @@ class ProfileFragment : DaggerFragment() {
             binding.insulinGraph.show(activePlugin.activeInsulin, SafeParse.stringToDouble(binding.dia.text))
         }
 
+        binding.adjustBasalPercentage.setOnClickListener {
+            AdjustBasalPercentageDialog().show(childFragmentManager, "AdjustBasalPercentageDialog")
+        }
+
         binding.profileAdd.setOnClickListener {
             if (profilePlugin.isEdited) {
                 activity?.let { OKDialog.show(it, "", rh.gs(R.string.save_or_reset_changes_first)) }

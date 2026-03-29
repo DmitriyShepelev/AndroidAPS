@@ -23,7 +23,7 @@ fun NSBolusWizard.toBolusCalculatorResult(): BCR? =
 fun BCR.toNSBolusWizard(): NSBolusWizard =
     NSBolusWizard(
         eventType = EventType.BOLUS_WIZARD,
-        isValid = isValid,
+        isValid = true, // Filtered out - always true
         date = timestamp,
         utcOffset = T.msecs(utcOffset).mins(),
         notes = note,
@@ -31,8 +31,8 @@ fun BCR.toNSBolusWizard(): NSBolusWizard =
         units = NsUnits.MG_DL,
         glucose = glucoseValue,
         identifier = ids.nightscoutId,
-        pumpId = ids.pumpId,
-        pumpType = ids.pumpType?.name,
-        pumpSerial = ids.pumpSerial,
+        pumpId = null, // Filtered out
+        pumpType = null, // Filtered out
+        pumpSerial = null, // Filtered out
         endId = ids.endId
     )

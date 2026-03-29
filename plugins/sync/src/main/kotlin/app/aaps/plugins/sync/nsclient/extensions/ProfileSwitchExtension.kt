@@ -29,7 +29,7 @@ fun PS.toJson(isAdd: Boolean, dateUtil: DateUtil, decimalFormatter: DecimalForma
             timeshift = 0
             percentage = 100
         }
-        .put("profileJson", ProfileSealed.PS(value = this, activePlugin = null).toPureNsJson(dateUtil).toString())
+        .put("profileJson", ProfileSealed.PS(value = this, activePlugin = null).toPureNsJson(dateUtil))
         .also {
             if (ids.pumpId != null) it.put("pumpId", ids.pumpId)
             if (ids.pumpType != null) it.put("pumpType", ids.pumpType!!.name)
@@ -65,18 +65,30 @@ fun PS.Companion.fromJson(jsonObject: JSONObject, dateUtil: DateUtil, activePlug
         ?: return null
     val profileName = JsonHelper.safeGetStringAllowNull(jsonObject, "profile", null) ?: return null
     val originalProfileName = JsonHelper.safeGetStringAllowNull(jsonObject, "originalProfileName", null)
-    val profileJson = JsonHelper.safeGetStringAllowNull(jsonObject, "profileJson", null)
+    
+    var profileJsonObj = JsonHelper.safeGetJSONObject(jsonObject, "profileJson", null)
+    if (profileJsonObj == null) {
+        val profileJsonStr = JsonHelper.safeGetStringAllowNull(jsonObject, "profileJson", null)
+        if (profileJsonStr != null) {
+            try {
+                profileJsonObj = JSONObject(profileJsonStr)
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+    }
+
     val pumpId = JsonHelper.safeGetLongAllowNull(jsonObject, "pumpId", null)
     val pumpType = PumpType.fromString(JsonHelper.safeGetStringAllowNull(jsonObject, "pumpType", null))
     val pumpSerial = JsonHelper.safeGetStringAllowNull(jsonObject, "pumpSerial", null)
 
     if (timestamp == 0L) return null
     val pureProfile =
-        if (profileJson == null) { // entered through NS, no JSON attached
+        if (profileJsonObj == null) { // entered through NS, no JSON attached
             val profilePlugin = activePlugin.activeProfileSource
             val store = profilePlugin.profile ?: return null
             store.getSpecificProfile(profileName) ?: return null
-        } else pureProfileFromJson(JSONObject(profileJson), dateUtil) ?: return null
+        } else pureProfileFromJson(profileJsonObj, dateUtil) ?: return null
     val profileSealed = ProfileSealed.Pure(value = pureProfile, activePlugin = null)
 
     return PS(

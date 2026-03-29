@@ -54,13 +54,13 @@ abstract class PodActivationWizardActivity : OmnipodWizardActivityBase() {
         outState.putInt(KEY_START_DESTINATION, startDestination)
     }
 
-    override fun getTotalDefinedNumberOfSteps(): Int = 5
+    override fun getTotalDefinedNumberOfSteps(): Int = 4
 
     override fun getActualNumberOfSteps(): Int {
         if (startDestination == R.id.attachPodFragment) {
-            return 3
+            return 2
         }
-        return 5
+        return 4
     }
 
 }

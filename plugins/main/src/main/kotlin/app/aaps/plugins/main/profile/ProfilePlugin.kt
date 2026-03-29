@@ -402,6 +402,7 @@ class ProfilePlugin @Inject constructor(
                     profile.put("target_high", targetHigh)
                     profile.put("units", if (mgdl) GlucoseUnit.MGDL.asText else GlucoseUnit.MMOL.asText)
                     profile.put("timezone", TimeZone.getDefault().id)
+                    profile.put("insulinType", activePlugin.activeInsulin.friendlyName)
                     store.put(name, profile)
                 }
             }

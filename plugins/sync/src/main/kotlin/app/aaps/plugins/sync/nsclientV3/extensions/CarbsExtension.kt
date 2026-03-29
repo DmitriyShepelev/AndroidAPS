@@ -22,15 +22,15 @@ fun NSCarbs.toCarbs(): CA =
 fun CA.toNSCarbs(): NSCarbs =
     NSCarbs(
         eventType = if (amount < 12) EventType.CARBS_CORRECTION else EventType.MEAL_BOLUS,
-        isValid = isValid,
+        isValid = true, // Filtered out - always true
         date = timestamp,
         utcOffset = T.msecs(utcOffset).mins(),
         carbs = amount,
         notes = notes,
         duration = if (duration != 0L) duration else null,
         identifier = ids.nightscoutId,
-        pumpId = ids.pumpId,
-        pumpType = ids.pumpType?.name,
-        pumpSerial = ids.pumpSerial,
+        pumpId = null, // Filtered out
+        pumpType = null, // Filtered out
+        pumpSerial = null, // Filtered out
         endId = ids.endId
     )

@@ -34,6 +34,8 @@ allprojects {
         maven("https://maven.google.com")
         maven("https://jitpack.io")
     }
+    
+    // Use lazy task configuration to avoid configuring tasks that won't run
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions {
             freeCompilerArgs.add("-opt-in=kotlin.RequiresOptIn")
@@ -42,16 +44,22 @@ allprojects {
             jvmTarget.set(Versions.jvmTarget)
         }
     }
-    gradle.projectsEvaluated {
-        tasks.withType<JavaCompile> {
-            val compilerArgs = options.compilerArgs
-            compilerArgs.add("-Xlint:deprecation")
-            compilerArgs.add("-Xlint:unchecked")
+    
+    // Use afterEvaluate only when necessary
+    afterEvaluate {
+        tasks.withType<JavaCompile>().configureEach {
+            options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:unchecked"))
         }
     }
 
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "jacoco")
+    
+    // Disable ktlint and jacoco from running automatically during builds
+    // Run them explicitly when needed: ./gradlew ktlintCheck jacocoTestReport
+    tasks.matching { it.name.startsWith("ktlint") }.configureEach {
+        enabled = gradle.startParameter.taskNames.any { it.contains("ktlint", ignoreCase = true) }
+    }
 }
 
 // Setup all reports aggregation
@@ -59,4 +67,44 @@ apply(from = "jacoco_aggregation.gradle.kts")
 
 tasks.register<Delete>("clean").configure {
     delete(rootProject.layout.buildDirectory)
+}
+
+tasks.register("buildSignedFullRelease") {
+    group = "build"
+    description = "Builds signed fullRelease APK (+AAB) using local-signing.properties"
+
+    val signingPropsFile = rootProject.file("local-signing.properties")
+    val rootDir = rootProject.rootDir
+
+    doFirst {
+        if (!signingPropsFile.exists()) {
+            throw GradleException(
+                "Missing local signing config: ${signingPropsFile.path}. " +
+                    "Create it with storeFile/storePassword/keyAlias/keyPassword."
+            )
+        }
+
+        val signingProps = java.util.Properties().apply {
+            signingPropsFile.inputStream().use { load(it) }
+        }
+
+        val requiredKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        val missingKeys = requiredKeys.filter { signingProps.getProperty(it).isNullOrBlank() }
+        if (missingKeys.isNotEmpty()) {
+            throw GradleException(
+                "local-signing.properties is missing keys: ${missingKeys.joinToString(", ")}" 
+            )
+        }
+
+        val storePath = signingProps.getProperty("storeFile")
+        val storeFile = File(storePath).let { 
+            if (it.isAbsolute) it else File(rootDir, storePath)
+        }
+        if (!storeFile.exists()) {
+            throw GradleException("Keystore not found: ${storeFile.path}")
+        }
+    }
+
+    dependsOn(":app:assembleFullRelease")
+    dependsOn(":app:bundleFullRelease")
 }

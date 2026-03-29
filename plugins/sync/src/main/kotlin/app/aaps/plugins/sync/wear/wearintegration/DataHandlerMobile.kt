@@ -101,6 +101,7 @@ import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
+import app.aaps.core.objects.extensions.iobCalc
 
 @Singleton
 class DataHandlerMobile @Inject constructor(
@@ -419,6 +420,22 @@ class DataHandlerMobile @Inject constructor(
                            aapsLogger.debug(LTag.WEAR, "Custom Watch face ${it.customWatchface} received from ${it.sourceNodeId}")
                            handleGetCustomWatchface(it)
                        }, fabricPrivacy::logException)
+    }
+
+    private fun regularInsulinActivityShareAt(time: Long, diaHours: Double, totalActivity: Double): Double {
+        if (totalActivity == 0.0) return 0.0
+        val windowStart = time - (diaHours * 3600000.0).toLong()
+        val boluses = persistenceLayer.getBolusesFromTime(windowStart, true).blockingGet()
+        var regularActivity = 0.0
+        boluses.forEach { t ->
+            if (t.isValid && t.timestamp < time) {
+                val contrib = t.iobCalc(activePlugin, time, diaHours)
+                val isRegular = t.icfg?.insulinLabel?.equals("Regular Insulin", ignoreCase = true) == true || t.icfg?.insulinLabel?.equals("Humulin R", ignoreCase = true) == true
+                if (isRegular) regularActivity += contrib.activityContrib
+            }
+        }
+        if (regularActivity <= 0.0) return 0.0
+        return (regularActivity / totalActivity).coerceIn(0.0, 1.0)
     }
 
     private fun handleTddStatus() {
@@ -975,7 +992,7 @@ class DataHandlerMobile @Inject constructor(
                         lgs
                     }
                     ApsMode.OPEN -> {
-                        if (activePlugin.activeObjectives?.isAccomplished(Objectives.MAXIOB_OBJECTIVE) == true) states.add(closed)
+                        states.add(closed) // No objective requirements
                         if (constraintChecker.isLgsAllowed().value()) states.add(lgs)
                         open
                     }
@@ -1395,7 +1412,14 @@ class DataHandlerMobile @Inject constructor(
 
             //bgi
             if (glucoseStatusProvider.glucoseStatusData != null) {
-                val bgi = -(bolusIob.activity + basalIob.activity) * 5 * profileUtil.fromMgdlToUnits(profile.getIsfMgdl("DataHandlerMobile $caller"))
+                val sens = profileUtil.fromMgdlToUnits(profile.getIsfMgdl("DataHandlerMobile $caller"))
+                var bgi = -(bolusIob.activity + basalIob.activity) * 5 * sens
+                // Regular Insulin has 2/3 the glucose-lowering effect. Adjust BGI by adding back 1/3 of its portion.
+                val totalActivity = bolusIob.activity + basalIob.activity
+                if (totalActivity != 0.0) {
+                    val regularShare = regularInsulinActivityShareAt(System.currentTimeMillis(), profile.dia, totalActivity)
+                    if (regularShare > 0.0) bgi += sens * 5 * (totalActivity * regularShare / 3.0)
+                }
                 bgiString = "" + (if (bgi >= 0) "+" else "") + decimalFormatter.to1Decimal(bgi)
             }
             status = generateStatusString(profile)

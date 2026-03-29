@@ -163,8 +163,8 @@ class NSAndroidClientImpl(
 
     override suspend fun createSgv(nsSgvV3: NSSgvV3): CreateUpdateResponse = callWrapper(dispatcher) {
 
-        val remoteEntry = nsSgvV3.toRemoteEntry()
-        remoteEntry.app = "AAPS"
+        val remoteEntry = nsSgvV3.toRemoteEntry().copy(identifier = null)
+        // remoteEntry.app = "AAPS"
         val response = api.createEntry(remoteEntry)
         val responseBody = response.body()
         val errorResponse = response.errorBody()?.string()
@@ -207,7 +207,7 @@ class NSAndroidClientImpl(
         val remoteEntry = nsSgvV3.toRemoteEntry()
         val identifier = remoteEntry.identifier ?: throw InvalidFormatNightscoutException("Invalid format")
         val response =
-            if (nsSgvV3.isValid) api.updateEntry(remoteEntry, identifier)
+            if (nsSgvV3.isValid) api.updateEntry(remoteEntry.copy(identifier = null), identifier)
             else api.deleteEntry(identifier)
         if (response.isSuccessful || response.code() == 404) { // OK or not found
             return@callWrapper CreateUpdateResponse(

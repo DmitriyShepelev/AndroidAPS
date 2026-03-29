@@ -17,6 +17,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -70,15 +71,20 @@ import app.aaps.ui.activities.ProfileHelperActivity
 import app.aaps.ui.activities.StatsActivity
 import app.aaps.ui.activities.TreatmentsActivity
 import app.aaps.ui.tabs.TabPageAdapter
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.tabs.TabLayoutMediator
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.joanzapata.iconify.Iconify
 import com.joanzapata.iconify.fonts.FontAwesomeModule
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
+import java.util.Collections
 import java.util.Locale
 import javax.inject.Inject
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import android.graphics.Typeface
+import app.aaps.core.interfaces.plugin.PluginBase
 
 class MainActivity : DaggerAppCompatActivityWithResult() {
 
@@ -401,28 +407,73 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
         binding.mainPager.offscreenPageLimit = 8 // This may cause more memory consumption
 
         // Tabs
-        if (preferences.get(BooleanKey.OverviewShortTabTitles)) {
-            binding.tabsNormal.visibility = View.GONE
-            binding.tabsCompact.visibility = View.VISIBLE
-            binding.toolbar.layoutParams = LinearLayout.LayoutParams(Toolbar.LayoutParams.MATCH_PARENT, resources.getDimension(app.aaps.core.ui.R.dimen.compact_height).toInt())
-            TabLayoutMediator(binding.tabsCompact, binding.mainPager) { tab, position ->
-                tab.text = (binding.mainPager.adapter as TabPageAdapter).getPluginAt(position).nameShort
-            }.attach()
-        } else {
-            binding.tabsNormal.visibility = View.VISIBLE
-            binding.tabsCompact.visibility = View.GONE
-            val typedValue = TypedValue()
-            if (theme.resolveAttribute(android.R.attr.actionBarSize, typedValue, true)) {
-                binding.toolbar.layoutParams = LinearLayout.LayoutParams(
-                    Toolbar.LayoutParams.MATCH_PARENT,
-                    TypedValue.complexToDimensionPixelSize(typedValue.data, resources.displayMetrics)
-                )
+        val pluginList = ArrayList<PluginBase>()
+        val pageAdapterLocal = binding.mainPager.adapter as TabPageAdapter
+        for (i in 0 until pageAdapterLocal.itemCount) {
+             pluginList.add(pageAdapterLocal.getPluginAt(i))
+        }
+
+        val tabsAdapter = TabsAdapter(pluginList, { position ->
+             binding.mainPager.currentItem = position
+        })
+
+        binding.tabsRecycler.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+        binding.tabsRecycler.adapter = tabsAdapter
+
+        // Sync ViewPager -> Tabs
+        binding.mainPager.registerOnPageChangeCallback(object : androidx.viewpager2.widget.ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                tabsAdapter.setSelected(position)
+                binding.tabsRecycler.smoothScrollToPosition(position)
             }
-            TabLayoutMediator(binding.tabsNormal, binding.mainPager) { tab, position ->
-                tab.text = (binding.mainPager.adapter as TabPageAdapter).getPluginAt(position).name
-            }.attach()
+        })
+
+        // Drag and Drop
+        val touchHelperCallback = object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT, 0
+        ) {
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val fromPos = viewHolder.bindingAdapterPosition
+                val toPos = target.bindingAdapterPosition
+                tabsAdapter.onItemMove(fromPos, toPos)
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                // No swipe
+            }
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                // Save new order
+                val newOrder = tabsAdapter.getItems().joinToString(",") { it.javaClass.simpleName }
+                preferences.put(StringKey.PluginOrder, newOrder)
+                // Recreate to apply order to ViewPager
+                recreate()
+            }
+            
+             override fun isLongPressDragEnabled(): Boolean {
+                return true
+            }
+        }
+        
+        val itemTouchHelper = ItemTouchHelper(touchHelperCallback)
+        itemTouchHelper.attachToRecyclerView(binding.tabsRecycler)
+
+        val typedValue = TypedValue()
+        if (theme.resolveAttribute(android.R.attr.actionBarSize, typedValue, true)) {
+            binding.toolbar.layoutParams = LinearLayout.LayoutParams(
+                Toolbar.LayoutParams.MATCH_PARENT,
+                TypedValue.complexToDimensionPixelSize(typedValue.data, resources.displayMetrics)
+            )
         }
     }
+
+
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
@@ -536,6 +587,67 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
             fh.delete()
             ToastUtils.okToast(context, context.getString(app.aaps.core.ui.R.string.datastore_password_cleared))
         }
+    }
+
+    private inner class TabsAdapter(
+        private val items: MutableList<PluginBase>,
+        private val onTabSelected: (Int) -> Unit
+    ) : RecyclerView.Adapter<TabsAdapter.TabViewHolder>() {
+
+        var selectedPosition = 0
+
+        inner class TabViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val textView: TextView = view.findViewById(R.id.tab_text)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TabViewHolder {
+            val view = android.view.LayoutInflater.from(parent.context).inflate(R.layout.item_tab_recycler, parent, false)
+            return TabViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: TabViewHolder, position: Int) {
+            val item = items[position]
+            holder.textView.text = if (preferences.get(BooleanKey.OverviewShortTabTitles)) item.nameShort else item.name
+            
+            // Highlight selected
+            if (position == selectedPosition) {
+                holder.textView.setTypeface(null, Typeface.BOLD)
+                holder.textView.alpha = 1.0f
+                holder.textView.isSelected = true
+            } else {
+                holder.textView.setTypeface(null, Typeface.NORMAL)
+                holder.textView.alpha = 0.7f
+                holder.textView.isSelected = false
+            }
+
+            holder.itemView.setOnClickListener {
+                onTabSelected(position)
+            }
+        }
+
+        override fun getItemCount() = items.size
+
+        fun onItemMove(fromPosition: Int, toPosition: Int) {
+            if (fromPosition < toPosition) {
+                for (i in fromPosition until toPosition) {
+                    Collections.swap(items, i, i + 1)
+                }
+            } else {
+                for (i in fromPosition downTo toPosition + 1) {
+                    Collections.swap(items, i, i - 1)
+                }
+            }
+            notifyItemMoved(fromPosition, toPosition)
+        }
+        
+        fun setSelected(position: Int) {
+            val old = selectedPosition
+            selectedPosition = position
+            notifyItemChanged(old)
+            notifyItemChanged(selectedPosition)
+        }
+        
+        fun getItems(): List<PluginBase> = items
     }
 
 }

@@ -35,6 +35,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
+import app.aaps.core.objects.extensions.iobCalc
 
 class IobCobOrefWorker @Inject internal constructor(
     context: Context,
@@ -128,7 +129,10 @@ class IobCobOrefWorker @Inject internal constructor(
                 avgDelta = (bg - bucketedData[i + 3].recalculated) / 3
                 val sens = profile.getIsfMgdlForCarbs(bgTime, "IobCobOrefWorker", config, processedDeviceStatusData)
                 val iob = data.iobCobCalculator.calculateFromTreatmentsAndTemps(bgTime, profile)
-                val bgi = -iob.activity * sens * 5
+                var bgi = -iob.activity * sens * 5
+                // Regular Insulin has 2/3 the glucose-lowering effect. Adjust BGI by adding back 1/3 of its portion.
+                val regularShare = regularInsulinActivityShareAt(bgTime, profile.dia, iob.activity)
+                if (regularShare > 0.0) bgi += sens * 5 * (iob.activity * regularShare / 3.0)
                 val deviation = delta - bgi
                 val avgDeviation = ((avgDelta - bgi) * 1000).roundToLong() / 1000.0
                 var slopeFromMaxDeviation = 0.0
@@ -276,4 +280,20 @@ class IobCobOrefWorker @Inject internal constructor(
         }
         return Result.success()
     }
+}
+
+private fun IobCobOrefWorker.regularInsulinActivityShareAt(time: Long, diaHours: Double, totalActivity: Double): Double {
+    if (totalActivity <= 0.0) return 0.0
+    val windowStart = time - (diaHours * 3600000.0).toLong()
+    val boluses = persistenceLayer.getBolusesFromTime(windowStart, true).blockingGet()
+    var regularActivity = 0.0
+    boluses.forEach { t ->
+        if (t.isValid && t.timestamp < time) {
+            val contrib = t.iobCalc(activePlugin, time, diaHours)
+            val isRegular = t.icfg?.insulinLabel?.equals("Regular Insulin", ignoreCase = true) == true || t.icfg?.insulinLabel?.equals("Humulin R", ignoreCase = true) == true
+            if (isRegular) regularActivity += contrib.activityContrib
+        }
+    }
+    if (regularActivity <= 0.0) return 0.0
+    return (regularActivity / totalActivity).coerceIn(0.0, 1.0)
 }

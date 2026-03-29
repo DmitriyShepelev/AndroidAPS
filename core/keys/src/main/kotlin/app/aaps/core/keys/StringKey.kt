@@ -52,4 +52,7 @@ enum class StringKey(
     TidepoolPassword("tidepool_password", "", isPassword = true),
     TidepoolTestLogin(key = "tidepool_test_login", ""),
     GarminRequestKey(key = "garmin_aaps_key", defaultValue = ""),
+
+    DiabetesCopilotBackendUrl("diabetes_copilot_backend_url", "https://your-backend.example.com"),
+    PluginOrder("plugin_order", ""),
 }

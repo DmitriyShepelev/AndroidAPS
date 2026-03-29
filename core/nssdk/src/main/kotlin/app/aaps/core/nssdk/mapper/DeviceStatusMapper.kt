@@ -5,6 +5,9 @@ import app.aaps.core.nssdk.remotemodel.RemoteDeviceStatus
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 fun NSDeviceStatus.convertToRemoteAndBack(): NSDeviceStatus =
     toRemoteDeviceStatus().toNSDeviceStatus()
@@ -12,9 +15,15 @@ fun NSDeviceStatus.convertToRemoteAndBack(): NSDeviceStatus =
 fun String.toNSDeviceStatus(): NSDeviceStatus =
     Gson().fromJson(this, RemoteDeviceStatus::class.java).toNSDeviceStatus()
 
+private fun formatLocalTime(epochMs: Long?): String? {
+    if (epochMs == null) return null
+    val localTime = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
+    return localTime.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+}
+
 internal fun RemoteDeviceStatus.toNSDeviceStatus(): NSDeviceStatus =
     NSDeviceStatus(
-        app = app,
+        app = null,
         identifier = identifier,
         srvCreated = srvCreated,
         srvModified = srvModified,
@@ -26,24 +35,28 @@ internal fun RemoteDeviceStatus.toNSDeviceStatus(): NSDeviceStatus =
         uploader = NSDeviceStatus.Uploader(uploader?.battery),
         pump = pump?.toNSDeviceStatusPump(),
         openaps = openaps?.toNSDeviceStatusOpenAps(),
-        configuration = configuration?.toNSDeviceStatusConfiguration()
+        configuration = configuration?.toNSDeviceStatusConfiguration(),
+        samsungHealth = samsungHealth?.let { JSONObject(it.toString()) },
+        nutrition = nutrition?.let { JSONObject(it.toString()) }
     )
 
 internal fun NSDeviceStatus.toRemoteDeviceStatus(): RemoteDeviceStatus =
     RemoteDeviceStatus(
-        app = app,
         identifier = identifier,
         srvCreated = srvCreated,
         srvModified = srvModified,
         createdAt = createdAt,
         date = date,
+        dateString = formatLocalTime(date),
         uploaderBattery = uploaderBattery,
         isCharging = isCharging,
         device = device,
         uploader = RemoteDeviceStatus.Uploader(uploader?.battery),
         pump = pump?.toRemoteDeviceStatusPump(),
         openaps = openaps?.toRemoteDeviceStatusOpenAps(),
-        configuration = configuration?.toRemoteDeviceStatusConfiguration()
+        configuration = configuration?.toRemoteDeviceStatusConfiguration(),
+        samsungHealth = samsungHealth?.let { JsonParser.parseString(it.toString()).asJsonObject },
+        nutrition = nutrition?.let { JsonParser.parseString(it.toString()).asJsonObject }
     )
 
 internal fun RemoteDeviceStatus.Pump.toNSDeviceStatusPump(): NSDeviceStatus.Pump =

@@ -5,6 +5,7 @@ import app.aaps.core.data.model.BCR
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.CA
 import app.aaps.core.data.model.IDs
+import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.pump.defs.PumpType
 
@@ -30,6 +31,8 @@ class DetailedBolusInfo {
     var glucoseType: TE.MeterType? = null // NS values: Manual, Finger, Sensor
     var bolusType = BS.Type.NORMAL
     var carbsDuration = 0L // in milliseconds
+    var insulinConfiguration: ICfg? = null
+    var accountInLoop: Boolean = true // Whether this bolus should be accounted for in closed loop IOB calculations
 
     // Collected info from driver
     var pumpType: PumpType? = null // if == USER
@@ -48,7 +51,9 @@ class DetailedBolusInfo {
                 amount = insulin,
                 type = bolusType,
                 notes = notes,
-                ids = IDs(pumpId = timestamp)
+                ids = IDs(pumpId = timestamp),
+                icfg = insulinConfiguration,
+                accountInLoop = accountInLoop
             )
         else error("insulin == 0.0")
 
@@ -79,6 +84,8 @@ class DetailedBolusInfo {
         n.glucoseType = glucoseType
         n.bolusType = bolusType
         n.carbsDuration = carbsDuration
+        n.insulinConfiguration = insulinConfiguration
+        n.accountInLoop = accountInLoop
 
         n.pumpType = pumpType
         n.pumpSerial = pumpSerial

@@ -165,6 +165,14 @@
     <string name="basal_short">BAS</string>
     <string name="isf_dynamic_label_warning">Your algorithm can provide dynamic calculation of ISF. Values below can be used only as a fallback in case of missing data or as a reference value only</string>
     <string name="ic_dynamic_label_warning">Your algorithm can provide dynamic calculation of IC. Values below cen be used only as a fallback in case of missing data or as a reference value only</string>
+    <string name="adjust_basal_by_percentage">Adjust Basal by Percentage</string>
+    <string name="adjust_basal_percentage_description">Adjust all basal rate values by a percentage. Use positive values to increase or negative values to decrease.</string>
+    <string name="adjustment_percentage">Adjustment</string>
+    <string name="preview_changes">Preview Changes:</string>
+    <string name="increase_basal_by_percentage">Increase all basal rates by %1$d%%</string>
+    <string name="decrease_basal_by_percentage">Decrease all basal rates by %1$d%%</string>
+    <string name="error_loading_basal_values">Error loading basal values</string>
+    <string name="a11y_adjust_basal">adjust basal rates by percentage</string>
 
     <!-- Actions -->
     <string name="actions">Actions</string>

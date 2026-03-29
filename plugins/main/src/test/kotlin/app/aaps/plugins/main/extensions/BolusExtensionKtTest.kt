@@ -1,6 +1,7 @@
 package app.aaps.plugins.main.extensions
 
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.insulin.Insulin
 import app.aaps.core.interfaces.profile.ProfileFunction
@@ -44,5 +45,19 @@ class BolusExtensionKtTest : TestBaseWithProfile() {
         bolus.isValid = true
         bolus.type = BS.Type.PRIMING
         assertThat(bolus.iobCalc(activePlugin, now + T.hours(1).msecs(), dia).iobContrib).isEqualTo(0.0)
+    }
+
+    @Test fun iobCalc_usesPerBolusCfgWhenPresent() {
+        val bolus = BS(timestamp = now - T.mins(30).msecs(), amount = 2.0, type = BS.Type.NORMAL)
+        // Set a short peak to concentrate activity earlier
+        bolus.icfg = ICfg(insulinLabel = "Lyumjev", insulinEndTime = (4 * 3600000L), peak = (45L * 60000L))
+        val withCfg = bolus.iobCalc(activePlugin, now, dia)
+
+        // Compare to default plugin-based calc
+        bolus.icfg = null
+        val withoutCfg = bolus.iobCalc(activePlugin, now, dia)
+
+        // Per-bolus cfg should differ from plugin default at 30min post-bolus for 2U
+        assertThat(withCfg.iobContrib).isNotEqualTo(withoutCfg.iobContrib)
     }
 }

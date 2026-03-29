@@ -16,6 +16,8 @@ repositories {
     mavenCentral()
 }
 
+// Git commands disabled for faster builds with configuration cache
+/*
 fun generateGitBuild(): String {
     try {
         val processBuilder = ProcessBuilder("git", "describe", "--always")
@@ -28,6 +30,7 @@ fun generateGitBuild(): String {
         return "NoGitSystemAvailable"
     }
 }
+*/
 
 fun generateDate(): String {
     val stringBuilder: StringBuilder = StringBuilder()
@@ -44,7 +47,7 @@ android {
         minSdk = Versions.wearMinSdk
         targetSdk = Versions.wearTargetSdk
 
-        buildConfigField("String", "BUILDVERSION", "\"${generateGitBuild()}-${generateDate()}\"")
+        buildConfigField("String", "BUILDVERSION", "\"dev-build-${generateDate()}\"")
     }
 
     android {

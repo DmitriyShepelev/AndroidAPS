@@ -67,4 +67,16 @@ enum class IntKey(
     GarminLocalHttpPort("communication_http_port", 28891, 1001, 65535, defaultedBySM = true, hideParentScreenIfHidden = true),
     NsClientAlarmStaleData("ns_alarm_stale_data_value", 16, 15, 120),
     NsClientUrgentAlarmStaleData("ns_alarm_urgent_stale_data_value", 31, 30, 180),
+
+    // Samsung Health
+    SamsungHealthSyncInterval(
+        key = "samsung_health_sync_interval_minutes",
+        defaultValue = 5,
+        min = 1,
+        max = 60,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true,
+        dependency = BooleanKey.SamsungHealthAutoUploadEnabled
+    ),
 }

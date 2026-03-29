@@ -14,5 +14,7 @@ data class DS(
     var iob: String? = null,
     var uploaderBattery: Int,
     var isCharging: Boolean?,
-    var configuration: String? = null
+    var configuration: String? = null,
+    var samsungHealth: String? = null,
+    var nutrition: String? = null
 )

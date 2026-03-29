@@ -2,6 +2,9 @@ package app.aaps.core.nssdk.mapper
 
 import app.aaps.core.nssdk.localmodel.entry.NsUnits
 import app.aaps.core.nssdk.localmodel.treatment.EventType
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import app.aaps.core.nssdk.localmodel.treatment.NSBolus
 import app.aaps.core.nssdk.localmodel.treatment.NSBolusWizard
 import app.aaps.core.nssdk.localmodel.treatment.NSCarbs
@@ -53,7 +56,9 @@ internal fun RemoteTreatment.toTreatment(): NSTreatment? {
                 pumpSerial = this.pumpSerial,
                 insulin = this.insulin,
                 type = NSBolus.BolusType.fromString(this.type),
-                isBasalInsulin = isBasalInsulin == true
+                isBasalInsulin = isBasalInsulin == true,
+                insulinType = this.insulinType,
+                insulinConfiguration = this.insulinConfiguration
             )
 
         carbs != null && carbs != 0.0                                         ->
@@ -219,7 +224,7 @@ internal fun RemoteTreatment.toTreatment(): NSTreatment? {
                 endId = this.endId,
                 pumpType = this.pumpType,
                 pumpSerial = this.pumpSerial,
-                profileJson = JSONObject(this.profileJson),
+                profileJson = JSONObject(this.profileJson.toString()),
                 originalProfileName = this.originalProfileName,
                 originalCustomizedName = this.originalCustomizedName,
                 originalTimeshift = this.originalTimeshift,
@@ -250,7 +255,7 @@ internal fun RemoteTreatment.toTreatment(): NSTreatment? {
                 endId = this.endId,
                 pumpType = this.pumpType,
                 pumpSerial = this.pumpSerial,
-                profileJson = this.profileJson?.let { JSONObject(this.profileJson) },
+                profileJson = this.profileJson?.let { JSONObject(it.toString()) },
                 profile = this.profile,
                 originalProfileName = this.originalProfileName,
                 originalDuration = this.originalDuration,
@@ -379,13 +384,25 @@ internal fun RemoteTreatment.toTreatment(): NSTreatment? {
     return null
 }
 
+private fun formatLocalTime(epochMs: Long?, utcOffsetMinutes: Long?): String? {
+    if (epochMs == null) return null
+    val offsetMs = (utcOffsetMinutes ?: 0L) * 60 * 1000
+    val offsetSeconds = (offsetMs / 1000).toInt()
+    val zoneOffset = ZoneOffset.ofTotalSeconds(offsetSeconds)
+    val localTime = Instant.ofEpochMilli(epochMs).atOffset(zoneOffset)
+    return localTime.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+}
+
 internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
     when (this) {
         is NSBolus                  -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
+            srvModified = srvModified,
+            srvCreated = srvCreated,
             utcOffset = utcOffset,
             subject = subject,
             isReadOnly = isReadOnly,
@@ -398,14 +415,19 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
             pumpSerial = pumpSerial,
             insulin = insulin,
             type = type.name,
-            isBasalInsulin = isBasalInsulin
+            isBasalInsulin = isBasalInsulin,
+            insulinType = insulinType,
+            insulinConfiguration = insulinConfiguration
         )
 
         is NSCarbs                  -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
+            srvModified = srvModified,
+            srvCreated = srvCreated,
             utcOffset = utcOffset,
             subject = subject,
             isReadOnly = isReadOnly,
@@ -422,6 +444,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
 
         is NSTemporaryTarget        -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
@@ -437,7 +460,6 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
             endId = endId,
             pumpType = pumpType,
             pumpSerial = pumpSerial,
-            duration = TimeUnit.MILLISECONDS.toMinutes(duration),
             durationInMilliseconds = duration,
             targetBottom = targetBottom,
             targetTop = targetTop,
@@ -446,6 +468,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
 
         is NSTemporaryBasal         -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
@@ -461,7 +484,6 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
             endId = endId,
             pumpType = pumpType,
             pumpSerial = pumpSerial,
-            duration = TimeUnit.MILLISECONDS.toMinutes(duration),
             durationInMilliseconds = duration,
             absolute = absolute,
             percent = percent,
@@ -472,6 +494,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
 
         is NSEffectiveProfileSwitch -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
@@ -487,7 +510,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
             endId = endId,
             pumpType = pumpType,
             pumpSerial = pumpSerial,
-            profileJson = profileJson.toString(),
+            profileJson = com.google.gson.Gson().fromJson(profileJson.toString(), com.google.gson.JsonElement::class.java),
             originalProfileName = originalProfileName,
             originalCustomizedName = originalCustomizedName,
             originalTimeshift = originalTimeshift,
@@ -498,6 +521,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
 
         is NSProfileSwitch          -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
@@ -513,7 +537,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
             endId = endId,
             pumpType = pumpType,
             pumpSerial = pumpSerial,
-            profileJson = profileJson.toString(), // must be de-customized
+            profileJson = profileJson?.let { com.google.gson.Gson().fromJson(it.toString(), com.google.gson.JsonElement::class.java) }, // must be de-customized
             profile = profile,
             originalProfileName = originalProfileName,
             originalDuration = originalDuration,
@@ -524,6 +548,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
 
         is NSBolusWizard            -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
@@ -545,6 +570,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
 
         is NSTherapyEvent           -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
@@ -569,6 +595,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
 
         is NSOfflineEvent           -> RemoteTreatment(
             date = date,
+            dateString = formatLocalTime(date, utcOffset),
             device = device,
             identifier = identifier,
             units = units?.value,
@@ -584,7 +611,6 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
             endId = endId,
             pumpType = pumpType,
             pumpSerial = pumpSerial,
-            duration = TimeUnit.MILLISECONDS.toMinutes(duration),
             durationInMilliseconds = duration,
             reason = reason.name
         )
@@ -592,6 +618,7 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
         is NSExtendedBolus          ->
             RemoteTreatment(
                 date = date,
+                dateString = formatLocalTime(date, utcOffset),
                 device = device,
                 identifier = identifier,
                 units = units?.value,
@@ -602,8 +629,6 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
                 isReadOnly = isReadOnly,
                 isValid = isValid,
                 eventType = eventType,
-                duration = TimeUnit.MILLISECONDS.toMinutes(duration),
-                durationInMilliseconds = duration,
                 notes = notes,
                 splitNow = 0,
                 splitExt = 100,
@@ -613,7 +638,8 @@ internal fun NSTreatment.toRemoteTreatment(): RemoteTreatment? =
                 pumpId = pumpId,
                 endId = endId,
                 pumpType = pumpType,
-                pumpSerial = pumpSerial
+                pumpSerial = pumpSerial,
+                durationInMilliseconds = duration
             )
 
         else                        -> null

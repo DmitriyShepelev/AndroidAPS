@@ -53,6 +53,21 @@ dependencies {
     api(libs.com.garmin.connectiq) { artifact { type = "aar" } }
     androidTestImplementation(libs.com.garmin.connectiq) { artifact { type = "aar" } }
 
+    // Samsung Health SDK (compileOnly here; packaged in app module)
+    compileOnly(files("libs/samsung-health-data-api-1.0.0.aar"))
+    // Coroutines (SDK calls are suspend)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
+
+    // ML Kit Barcode Scanning for Meal Logger
+    implementation("com.google.mlkit:barcode-scanning:17.2.0")
+    
+    // CameraX for barcode scanning
+    implementation("androidx.camera:camera-core:1.3.1")
+    implementation("androidx.camera:camera-camera2:1.3.1")
+    implementation("androidx.camera:camera-lifecycle:1.3.1")
+    implementation("androidx.camera:camera-view:1.3.1")
+
     ksp(libs.com.google.dagger.compiler)
     ksp(libs.com.google.dagger.android.processor)
 }

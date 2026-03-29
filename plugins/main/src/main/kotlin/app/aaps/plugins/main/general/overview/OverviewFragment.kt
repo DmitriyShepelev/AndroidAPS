@@ -957,9 +957,25 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         rh.gs(app.aaps.core.ui.R.string.format_insulin_units, bolusIob().iob + basalIob().basaliob)
 
     private fun iobDialogText(): String =
-        rh.gs(app.aaps.core.ui.R.string.format_insulin_units, bolusIob().iob + basalIob().basaliob) + "\n" +
-            rh.gs(app.aaps.core.ui.R.string.bolus) + ": " + rh.gs(app.aaps.core.ui.R.string.format_insulin_units, bolusIob().iob) + "\n" +
-            rh.gs(app.aaps.core.ui.R.string.basal) + ": " + rh.gs(app.aaps.core.ui.R.string.format_insulin_units, basalIob().basaliob)
+        buildString {
+            append(rh.gs(app.aaps.core.ui.R.string.format_insulin_units, bolusIob().iob + basalIob().basaliob))
+            append("\n")
+            append(rh.gs(app.aaps.core.ui.R.string.bolus)).append(": ")
+                .append(rh.gs(app.aaps.core.ui.R.string.format_insulin_units, bolusIob().iob))
+            append("\n")
+            append(rh.gs(app.aaps.core.ui.R.string.basal)).append(": ")
+                .append(rh.gs(app.aaps.core.ui.R.string.format_insulin_units, basalIob().basaliob))
+            // Per-insulin breakdown
+            val perInsulin = (activePlugin.activeIobCobCalculator as? app.aaps.plugins.main.iob.iobCobCalculator.IobCobCalculatorPlugin)?.calculateBolusIobByInsulinLabel()
+            if (perInsulin != null && perInsulin.isNotEmpty()) {
+                append("\n")
+                perInsulin.forEach { (label, iobTotal) ->
+                    append(label).append(": ")
+                        .append(rh.gs(app.aaps.core.ui.R.string.format_insulin_units, iobTotal.iob))
+                        .append("\n")
+                }
+            }
+        }
 
     private fun updateIobCob() {
         val iobText = iobText()

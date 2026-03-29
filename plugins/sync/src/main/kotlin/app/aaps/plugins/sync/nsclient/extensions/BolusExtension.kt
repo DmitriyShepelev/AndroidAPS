@@ -1,6 +1,7 @@
 package app.aaps.plugins.sync.nsclient.extensions
 
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.pump.defs.PumpType
 import app.aaps.core.interfaces.utils.DateUtil
@@ -24,6 +25,7 @@ fun BS.toJson(isAdd: Boolean, dateUtil: DateUtil): JSONObject =
             if (ids.pumpType != null) it.put("pumpType", ids.pumpType!!.name)
             if (ids.pumpSerial != null) it.put("pumpSerial", ids.pumpSerial)
             if (isAdd && ids.nightscoutId != null) it.put("_id", ids.nightscoutId)
+            if (icfg != null) it.put("insulinType", icfg!!.insulinLabel)
         }
 
 fun BS.Companion.fromJson(jsonObject: JSONObject): BS? {

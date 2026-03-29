@@ -16,20 +16,27 @@ fun DS.toNSDeviceStatus(): NSDeviceStatus {
         it.registerTypeAdapter(JSONObject::class.java, deserializer)
     }.create()
 
-    val pump = gson.fromJson(pump, NSDeviceStatus.Pump::class.java)
+    val pump = gson.fromJson(pump, NSDeviceStatus.Pump::class.java)?.copy(battery = null)
     val openAps = NSDeviceStatus.OpenAps(
-        suggested = suggested?.let { JSONObject(it) },
+        suggested = null, // Filter out suggestions - do not upload to Nightscout
         enacted = enacted?.let { JSONObject(it) },
         iob = iob?.let { JSONObject(it) },
     )
+    
+    // Filter out version from configuration
+    val filteredConfiguration = gson.fromJson(configuration, NSDeviceStatus.Configuration::class.java)?.copy(version = null)
+    
     return NSDeviceStatus(
         date = timestamp,
-        device = device,
+        createdAt = null, // Filtered out - do not upload created_at (legacy field)
+        device = null, // Filtered out - do not upload device identifier
         pump = pump,
         openaps = openAps,
-        uploaderBattery = if (uploaderBattery != 0) uploaderBattery else null,
-        isCharging = isCharging,
-        configuration = gson.fromJson(configuration, NSDeviceStatus.Configuration::class.java),
+        uploaderBattery = null, // Filtered out - do not upload uploader battery
+        isCharging = null, // Filtered out - do not upload charging status
+        configuration = filteredConfiguration,
+        samsungHealth = samsungHealth?.let { JSONObject(it) },
+        nutrition = nutrition?.let { JSONObject(it) },
         uploader = null
     )
 }

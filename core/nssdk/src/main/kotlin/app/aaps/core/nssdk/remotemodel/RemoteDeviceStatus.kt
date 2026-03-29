@@ -11,7 +11,6 @@ import kotlinx.serialization.Serializable
  **/
 @Serializable
 internal data class RemoteDeviceStatus(
-    @SerializedName("app") var app: String? = null,
     @SerializedName("identifier")
     val identifier: String? = null, // string Main addressing, required field that identifies document in the collection. The client should not create the identifier, the server automatically assigns it when the document is inserted.
     @SerializedName("srvCreated")
@@ -21,6 +20,7 @@ internal data class RemoteDeviceStatus(
     @SerializedName("created_at")
     val createdAt: String? = null,  // string or string timestamp on previous version of api, in my examples, a lot of treatments don't have date, only created_at, some of them with string others with long...
     @SerializedName("date") val date: Long?,                     // date as milliseconds
+    @SerializedName("dateString") val dateString: String? = null, // ISO 8601 local time with timezone offset
     @SerializedName("uploaderBattery") val uploaderBattery: Int?,// integer($int64)
     @SerializedName("isCharging") val isCharging: Boolean?,
     @SerializedName("device") val device: String?,               // "openaps://samsung SM-G970F"
@@ -28,7 +28,9 @@ internal data class RemoteDeviceStatus(
     @SerializedName("uploader") val uploader: Uploader?,
     @SerializedName("pump") val pump: Pump?,
     @SerializedName("openaps") val openaps: OpenAps?,
-    @SerializedName("configuration") val configuration: Configuration?
+    @SerializedName("configuration") val configuration: Configuration?,
+    @Contextual @SerializedName("samsungHealth") val samsungHealth: JsonObject?,
+    @Contextual @SerializedName("nutrition") val nutrition: JsonObject?
 ) {
 
     @Serializable data class Pump(

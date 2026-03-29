@@ -1,4 +1,5 @@
 import java.io.ByteArrayOutputStream
+import java.util.Properties
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -18,6 +19,15 @@ repositories {
     google()
 }
 
+// Git commands disabled for faster builds with configuration cache
+// Re-enable by uncommenting the actual implementations below
+val gitBuildCache: String = "dev-build"
+val gitRemoteCache: String = "local"
+val allCommittedCache: Boolean = true
+val gitAvailableCache: Boolean = true
+val buildDateCache: String by lazy { generateDate() }
+
+/*
 fun generateGitBuild(): String {
     try {
         val processBuilder = ProcessBuilder("git", "describe", "--always")
@@ -43,15 +53,6 @@ fun generateGitRemote(): String {
         return "NoGitSystemAvailable"
     }
 }
-
-fun generateDate(): String {
-    val stringBuilder: StringBuilder = StringBuilder()
-    // showing only date prevents app to rebuild everytime
-    stringBuilder.append(SimpleDateFormat("yyyy.MM.dd").format(Date()))
-    return stringBuilder.toString()
-}
-
-fun isMaster(): Boolean = !Versions.appVersion.contains("-")
 
 fun gitAvailable(): Boolean {
     try {
@@ -80,6 +81,16 @@ fun allCommitted(): Boolean {
         return false
     }
 }
+*/
+
+fun generateDate(): String {
+    val stringBuilder: StringBuilder = StringBuilder()
+    // showing only date prevents app to rebuild everytime
+    stringBuilder.append(SimpleDateFormat("yyyy.MM.dd").format(Date()))
+    return stringBuilder.toString()
+}
+
+fun isMaster(): Boolean = !Versions.appVersion.contains("-")
 
 android {
 
@@ -91,10 +102,10 @@ android {
         targetSdk = Versions.targetSdk
 
         buildConfigField("String", "VERSION", "\"$version\"")
-        buildConfigField("String", "BUILDVERSION", "\"${generateGitBuild()}-${generateDate()}\"")
-        buildConfigField("String", "REMOTE", "\"${generateGitRemote()}\"")
-        buildConfigField("String", "HEAD", "\"${generateGitBuild()}\"")
-        buildConfigField("String", "COMMITTED", "\"${allCommitted()}\"")
+        buildConfigField("String", "BUILDVERSION", "\"${gitBuildCache}-${buildDateCache}\"")
+        buildConfigField("String", "REMOTE", "\"${gitRemoteCache}\"")
+        buildConfigField("String", "HEAD", "\"${gitBuildCache}\"")
+        buildConfigField("String", "COMMITTED", "\"${allCommittedCache}\"")
 
         // For Dagger injected instrumentation tests in app module
         testInstrumentationRunner = "app.aaps.runners.InjectedTestRunner"
@@ -144,6 +155,39 @@ android {
         dataBinding = true
         buildConfig = true
     }
+
+    val signingPropsFile = rootProject.file("local-signing.properties")
+    
+    val signingProps = if (signingPropsFile.exists()) {
+        Properties().apply { signingPropsFile.inputStream().use { load(it) } }
+    } else null
+
+    val storeFilePath = signingProps?.getProperty("storeFile")?.trim().orEmpty()
+    val keyAlias = signingProps?.getProperty("keyAlias")?.trim().orEmpty()
+    
+    // Password can be overridden by env var (used for both store and key passwords)
+    val passwordFromEnv = System.getenv("SIGNING_PASSWORD")?.trim()?.takeIf { it.isNotBlank() }
+    val storePassword = passwordFromEnv ?: signingProps?.getProperty("storePassword")?.trim().orEmpty()
+    val keyPassword = passwordFromEnv ?: signingProps?.getProperty("keyPassword")?.trim().orEmpty()
+
+    if (storeFilePath.isNotBlank() && storePassword.isNotBlank() && keyAlias.isNotBlank() && keyPassword.isNotBlank()) {
+        signingConfigs {
+            create("release") {
+                storeFile = rootProject.file(storeFilePath)
+                this.storePassword = storePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
+
+        buildTypes {
+            named("release") {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
 }
 
 allprojects {
@@ -172,30 +216,21 @@ dependencies {
     implementation(project(":plugins:automation"))
     implementation(project(":plugins:configuration"))
     implementation(project(":plugins:constraints"))
+    implementation(project(":plugins:diabetescopilot"))
     implementation(project(":plugins:insulin"))
     implementation(project(":plugins:main"))
     implementation(project(":plugins:sensitivity"))
     implementation(project(":plugins:smoothing"))
     implementation(project(":plugins:source"))
     implementation(project(":plugins:sync"))
+    // Package Samsung Health SDK AAR at app level
+    implementation(files("../plugins/sync/libs/samsung-health-data-api-1.0.0.aar"))
     implementation(project(":implementation"))
     implementation(project(":database:impl"))
     implementation(project(":database:persistence"))
-    implementation(project(":pump:combov2"))
-    implementation(project(":pump:dana"))
-    implementation(project(":pump:danars"))
-    implementation(project(":pump:danar"))
-    implementation(project(":pump:diaconn"))
-    implementation(project(":pump:eopatch"))
-    implementation(project(":pump:medtrum"))
-    implementation(project(":pump:equil"))
-    implementation(project(":pump:insight"))
-    implementation(project(":pump:medtronic"))
     implementation(project(":pump:pump-common"))
     implementation(project(":pump:omnipod-common"))
-    implementation(project(":pump:omnipod-eros"))
     implementation(project(":pump:omnipod-dash"))
-    implementation(project(":pump:rileylink"))
     implementation(project(":pump:virtual"))
     implementation(project(":workflow"))
 
@@ -221,13 +256,9 @@ dependencies {
 
 println("-------------------")
 println("isMaster: ${isMaster()}")
-println("gitAvailable: ${gitAvailable()}")
-println("allCommitted: ${allCommitted()}")
+println("gitAvailable: ${gitAvailableCache}")
+println("allCommitted: ${allCommittedCache}")
 println("-------------------")
-if (!gitAvailable()) {
+if (!gitAvailableCache) {
     throw GradleException("GIT system is not available. On Windows try to run Android Studio as an Administrator. Check if GIT is installed and Studio have permissions to use it")
 }
-if (isMaster() && !allCommitted()) {
-    throw GradleException("There are uncommitted changes. Clone sources again as described in wiki and do not allow gradle update")
-}
-

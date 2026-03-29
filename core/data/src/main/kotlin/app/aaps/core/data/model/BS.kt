@@ -15,7 +15,8 @@ data class BS(
     var type: Type,
     var notes: String? = null,
     var isBasalInsulin: Boolean = false,
-    var icfg: ICfg? = null
+    var icfg: ICfg? = null,
+    var accountInLoop: Boolean = true  // Whether this bolus should be accounted for in closed loop IOB calculations
 ) : HasIDs {
 
     fun contentEqualsTo(other: BS): Boolean =
@@ -25,7 +26,9 @@ data class BS(
             amount == other.amount &&
             type == other.type &&
             notes == other.notes &&
-            isBasalInsulin == other.isBasalInsulin
+            isBasalInsulin == other.isBasalInsulin &&
+            icfg == other.icfg &&
+            accountInLoop == other.accountInLoop
 
     fun onlyNsIdAdded(previous: BS): Boolean =
         previous.id != id &&

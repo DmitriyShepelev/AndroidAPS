@@ -414,8 +414,8 @@ class SWDefinition @Inject constructor(
                     )
                 //.add(ObjectivesFragment())
             )
-            .validator { activePlugin.activeObjectives?.isStarted(Objectives.FIRST_OBJECTIVE) == true }
-            .visibility { config.APS && activePlugin.activeObjectives?.isStarted(Objectives.FIRST_OBJECTIVE) == false }
+            .validator { true } // No objective requirements
+            .visibility { false } // Always visible, no objective requirements
 
     private fun swDefinitionFull() = // List all the screens here
         add(screenSetupWizard)

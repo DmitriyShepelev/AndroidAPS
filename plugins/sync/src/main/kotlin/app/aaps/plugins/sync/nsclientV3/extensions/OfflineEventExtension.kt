@@ -24,15 +24,15 @@ fun NSOfflineEvent.Reason?.toReason(): OE.Reason =
 fun OE.toNSOfflineEvent(): NSOfflineEvent =
     NSOfflineEvent(
         eventType = EventType.APS_OFFLINE,
-        isValid = isValid,
+        isValid = true, // Filtered out - always true
         date = timestamp,
         utcOffset = T.msecs(utcOffset).mins(),
         duration = duration,
         reason = reason.toReason(),
         identifier = ids.nightscoutId,
-        pumpId = ids.pumpId,
-        pumpType = ids.pumpType?.name,
-        pumpSerial = ids.pumpSerial,
+        pumpId = null, // Filtered out
+        pumpType = null, // Filtered out
+        pumpSerial = null, // Filtered out
         endId = ids.endId
     )
 

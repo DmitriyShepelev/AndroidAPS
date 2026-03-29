@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        android:title="@string/meal_logger_title"
+        android:key="meal_logger_category">
+
+        <SwitchPreference
+            android:key="@string/key_meal_logger_enabled"
+            android:title="@string/meal_logger_title"
+            android:summary="@string/description_meal_logger"
+            android:defaultValue="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="Dosing Settings"
+        android:key="meal_logger_dosing_category">
+
+        <EditTextPreference
+            android:key="user_weight_lbs"
+            android:title="Body Weight (lbs)"
+            android:summary="Used for insulin dose calculations"
+            android:inputType="numberDecimal"
+            android:defaultValue="140" />
+
+        <SwitchPreference
+            android:key="meal_logger_ai_suggestion_enabled"
+            android:title="@string/meal_logger_ai_suggestion_enabled"
+            android:summary="@string/meal_logger_ai_suggestion_summary"
+            android:defaultValue="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="Food Database"
+        android:key="meal_logger_database_category">
+
+        <ListPreference
+            android:key="@string/key_meal_logger_food_database"
+            android:title="@string/meal_logger_food_database_title"
+            android:summary="@string/meal_logger_food_database_summary"
+            android:entries="@array/meal_logger_food_database_entries"
+            android:entryValues="@array/meal_logger_food_database_values"
+            android:defaultValue="openfoodfacts" />
+
+        <Preference
+            android:key="meal_logger_openfoodfacts_info"
+            android:title="@string/meal_logger_openfoodfacts_title"
+            android:summary="@string/meal_logger_openfoodfacts_summary"
+            android:selectable="false"
+            android:dependency="@string/key_meal_logger_food_database" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/meal_logger_fatsecret_category"
+        android:key="meal_logger_fatsecret_category">
+
+        <ListPreference
+            android:key="@string/key_meal_logger_fatsecret_oauth_method"
+            android:title="@string/meal_logger_fatsecret_oauth_method_title"
+            android:summary="@string/meal_logger_fatsecret_oauth_method_summary"
+            android:entries="@array/meal_logger_fatsecret_oauth_method_entries"
+            android:entryValues="@array/meal_logger_fatsecret_oauth_method_values"
+            android:defaultValue="oauth1" />
+
+        <EditTextPreference
+            android:key="@string/key_meal_logger_fatsecret_consumer_key"
+            android:title="@string/meal_logger_fatsecret_consumer_key"
+            android:summary="@string/meal_logger_fatsecret_consumer_key_summary"
+            android:inputType="text" />
+
+        <EditTextPreference
+            android:key="@string/key_meal_logger_fatsecret_consumer_secret"
+            android:title="@string/meal_logger_fatsecret_consumer_secret"
+            android:summary="@string/meal_logger_fatsecret_consumer_secret_summary"
+            android:inputType="textPassword" />
+
+        <Preference
+            android:key="meal_logger_fatsecret_info"
+            android:title="@string/meal_logger_fatsecret_info_title"
+            android:summary="@string/meal_logger_fatsecret_info_summary"
+            android:selectable="false" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

@@ -30,7 +30,7 @@ fun EB.toNSExtendedBolus(profile: Profile, convertToTemporaryBasal: Boolean = tr
     else
         NSExtendedBolus(
             eventType = EventType.COMBO_BOLUS,
-            isValid = isValid,
+            isValid = true, // Filtered out - always true
             date = timestamp,
             utcOffset = T.msecs(utcOffset).mins(),
             enteredinsulin = amount,
@@ -38,8 +38,8 @@ fun EB.toNSExtendedBolus(profile: Profile, convertToTemporaryBasal: Boolean = tr
             isEmulatingTempBasal = isEmulatingTempBasal,
             rate = rate,
             identifier = ids.nightscoutId,
-            pumpId = ids.pumpId,
-            pumpType = ids.pumpType?.name,
-            pumpSerial = ids.pumpSerial,
+            pumpId = null, // Filtered out
+            pumpType = null, // Filtered out
+            pumpSerial = null, // Filtered out
             endId = ids.endId
         )

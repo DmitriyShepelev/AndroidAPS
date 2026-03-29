@@ -1,0 +1,7 @@
+# Example signing config (copy to local-signing.properties)
+# DO NOT commit real passwords.
+
+storeFile=keystore/release.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=YOUR_KEY_ALIAS
+keyPassword=YOUR_KEY_PASSWORD

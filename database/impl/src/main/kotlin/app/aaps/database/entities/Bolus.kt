@@ -46,7 +46,8 @@ data class Bolus(
     var notes: String? = null,
     var isBasalInsulin: Boolean = false,
     @Embedded
-    var insulinConfiguration: InsulinConfiguration? = null
+    var insulinConfiguration: InsulinConfiguration? = null,
+    var accountInLoop: Boolean = true  // Whether this bolus should be accounted for in closed loop IOB calculations
 ) : TraceableDBEntry, DBEntryWithTime {
 
     enum class Type {

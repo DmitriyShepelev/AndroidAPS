@@ -26,17 +26,23 @@ fun NSBolus.BolusType?.toBolusType(): BS.Type =
 fun BS.toNSBolus(): NSBolus =
     NSBolus(
         eventType = if (type == BS.Type.SMB) EventType.CORRECTION_BOLUS else EventType.MEAL_BOLUS,
-        isValid = isValid,
+        isValid = true, // Filtered out - always true
         date = timestamp,
         utcOffset = T.msecs(utcOffset).mins(),
         insulin = amount,
         type = type.toBolusType(),
         notes = notes,
         isBasalInsulin = isBasalInsulin,
+        insulinType = icfg?.insulinLabel,
+        insulinConfiguration = icfg?.let { mapOf(
+            "insulinLabel" to 0L, // label will be in insulinType, schema keeps copy in map key for completeness
+            "insulinEndTime" to it.insulinEndTime,
+            "peak" to it.peak
+        ) },
         identifier = ids.nightscoutId,
-        pumpId = ids.pumpId,
-        pumpType = ids.pumpType?.name,
-        pumpSerial = ids.pumpSerial,
+        pumpId = null, // Filtered out
+        pumpType = null, // Filtered out
+        pumpSerial = null, // Filtered out
         endId = ids.endId
     )
 

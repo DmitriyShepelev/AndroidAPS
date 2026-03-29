@@ -28,7 +28,9 @@ data class NSDeviceStatus(
     @SerializedName("uploader") val uploader: Uploader?,
     @SerializedName("pump") val pump: Pump?,
     @SerializedName("openaps") val openaps: OpenAps?,
-    @SerializedName("configuration") val configuration: Configuration?
+    @SerializedName("configuration") val configuration: Configuration?,
+    @Contextual @SerializedName("samsungHealth") val samsungHealth: JSONObject?,
+    @Contextual @SerializedName("nutrition") val nutrition: JSONObject?
 ) {
 
     @Serializable data class Pump(

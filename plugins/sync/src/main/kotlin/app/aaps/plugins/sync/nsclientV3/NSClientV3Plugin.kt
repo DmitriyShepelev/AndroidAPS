@@ -439,7 +439,12 @@ class NSClientV3Plugin @Inject constructor(
 
     enum class Operation { CREATE, UPDATE }
 
-    private val gson: Gson = GsonBuilder().create()
+    private val gson: Gson = GsonBuilder()
+        .registerTypeAdapter(org.json.JSONObject::class.java, 
+            com.google.gson.JsonSerializer<org.json.JSONObject> { src, _, _ ->
+                com.google.gson.JsonParser.parseString(src.toString())
+            })
+        .create()
 
     private fun slowDown() {
         if (preferences.get(BooleanKey.NsClientSlowSync)) SystemClock.sleep(250)

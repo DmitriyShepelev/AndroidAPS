@@ -30,9 +30,16 @@ import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.core.objects.extensions.formatColor
 import app.aaps.core.ui.dialogs.OKDialog
 import app.aaps.core.ui.toast.ToastUtils
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
+import app.aaps.core.ui.extensions.toVisibility
 import app.aaps.core.utils.HtmlHelper
 import app.aaps.ui.R
 import app.aaps.ui.databinding.DialogTreatmentBinding
+import app.aaps.core.data.model.ICfg
+import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.DoubleKey
 import com.google.common.base.Joiner
 import dagger.android.HasAndroidInjector
 import io.reactivex.rxjava3.disposables.CompositeDisposable
@@ -56,6 +63,7 @@ class TreatmentDialog : DialogFragmentWithDate() {
     @Inject lateinit var persistenceLayer: PersistenceLayer
     @Inject lateinit var decimalFormatter: DecimalFormatter
     @Inject lateinit var injector: HasAndroidInjector
+    @Inject lateinit var profileFunction: ProfileFunction
 
     private var queryingProtection = false
     private var _binding: DialogTreatmentBinding? = null
@@ -126,7 +134,38 @@ class TreatmentDialog : DialogFragmentWithDate() {
             binding.okcancel.ok,
             textWatcher
         )
-        binding.recordOnlyLayout.visibility = View.GONE
+        // Insulin selector visible only in record-only mode
+        binding.insulinSelectorLayout.visibility = binding.recordOnly.isChecked.toVisibility()
+        // Account in loop checkbox visible only in record-only mode, unchecked by default
+        binding.accountInLoop.visibility = binding.recordOnly.isChecked.toVisibility()
+        binding.accountInLoop.isChecked = false
+        binding.recordOnly.setOnCheckedChangeListener { _, isChecked: Boolean ->
+            binding.insulinSelectorLayout.visibility = isChecked.toVisibility()
+            binding.accountInLoop.visibility = isChecked.toVisibility()
+            if (!isChecked) {
+                binding.accountInLoop.isChecked = false
+            }
+        }
+        // Populate insulin selector
+        val insulinOptions = listOf(
+            "Lyumjev",
+            "Ultra-rapid (Oref)", 
+            "Rapid-acting (Oref)",
+            "Free-peak (Oref)",
+            "Free-peak (Oref)",
+            "Regular Insulin",
+            "Custom"
+        )
+        binding.insulinTypeSpinner.adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, insulinOptions)
+        binding.insulinTypeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val isCustom = insulinOptions[position] == "Custom"
+                binding.customInsulinParamsLayout.visibility = isCustom.toVisibility()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {
+                binding.customInsulinParamsLayout.visibility = View.GONE
+            }
+        }
         binding.insulinLabel.labelFor = binding.insulin.editTextId
         binding.carbsLabel.labelFor = binding.carbs.editTextId
     }
@@ -171,6 +210,18 @@ class TreatmentDialog : DialogFragmentWithDate() {
                 actions.add(rh.gs(R.string.carbs_constraint_applied).formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
         }
         if (insulinAfterConstraints > 0 || carbsAfterConstraints > 0) {
+            // Capture binding values before showing confirmation dialog
+            val selectedInsulinType = if (recordOnlyChecked) {
+                binding.insulinTypeSpinner.selectedItem?.toString() ?: rh.gs(app.aaps.core.ui.R.string.overview_insulin_label)
+            } else ""
+            val customInsulinLabel = if (recordOnlyChecked) {
+                binding.customInsulinLabel.text.toString().ifEmpty { rh.gs(app.aaps.core.ui.R.string.custom) }
+            } else ""
+            val customDiaHours = if (recordOnlyChecked) SafeParse.stringToDouble(binding.customInsulinDiaHours.text) else 0.0
+            val customPeakMinutes = if (recordOnlyChecked) SafeParse.stringToDouble(binding.customInsulinPeakMinutes.text) else 0.0
+            val accountInLoopChecked = if (recordOnlyChecked) binding.accountInLoop.isChecked else true
+            
+            
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.overview_treatment_label), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
                     val action = when {
@@ -184,6 +235,44 @@ class TreatmentDialog : DialogFragmentWithDate() {
                     detailedBolusInfo.insulin = insulinAfterConstraints
                     detailedBolusInfo.carbs = carbsAfterConstraints.toDouble()
                     detailedBolusInfo.context = context
+                    if (recordOnlyChecked) {
+                        val selection = selectedInsulinType
+                        var cfgLabel = selection
+                        var cfgDiaHours = profileFunction.getProfile()?.dia ?: 3.0
+                        var cfgPeakMinutes = 0.0
+                        when (selection) {
+                            "Lyumjev" -> { 
+                                cfgLabel = "Lyumjev"; 
+                                cfgDiaHours = profileFunction.getProfile()?.dia ?: 3.0; 
+                                cfgPeakMinutes = 45.0 
+                            }
+                            "Ultra-rapid (Oref)" -> { cfgLabel = selection; cfgDiaHours = profileFunction.getProfile()?.dia ?: 3.0; cfgPeakMinutes = 55.0 }
+                            "Rapid-acting (Oref)" -> { cfgLabel = selection; cfgDiaHours = profileFunction.getProfile()?.dia ?: 3.0; cfgPeakMinutes = 75.0 }
+                            "Free-peak (Oref)" -> {
+                                cfgLabel = selection
+                                cfgDiaHours = profileFunction.getProfile()?.dia ?: 3.0
+                                cfgPeakMinutes = preferences.get(IntKey.InsulinOrefPeak).toDouble()
+                            }
+
+                            "Regular Insulin" -> {
+                                cfgLabel = selection
+                                cfgDiaHours = preferences.get(DoubleKey.RegularInsulinDia)
+                                cfgPeakMinutes = 0.0
+                            }
+                            "Custom" -> {
+                                cfgLabel = customInsulinLabel
+                                cfgDiaHours = customDiaHours
+                                cfgPeakMinutes = customPeakMinutes
+                            }
+                            else -> { /* default leaves cfgPeakMinutes 0 to signal plugin fallback */ }
+                        }
+                        detailedBolusInfo.insulinConfiguration = ICfg(
+                            insulinLabel = cfgLabel,
+                            insulinEndTime = (cfgDiaHours * 3600000.0).toLong(),
+                            peak = (cfgPeakMinutes * 60000.0).toLong()
+                        )
+                        detailedBolusInfo.accountInLoop = accountInLoopChecked
+                    }
                     if (recordOnlyChecked) {
                         if (detailedBolusInfo.insulin > 0)
                             disposable += persistenceLayer.insertOrUpdateBolus(

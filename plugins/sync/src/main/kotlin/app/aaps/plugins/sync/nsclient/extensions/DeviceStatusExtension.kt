@@ -13,7 +13,8 @@ fun DS.toJson(dateUtil: DateUtil): JSONObject =
             pump?.let { pump -> it.put("pump", JSONObject(pump)) }
             it.put("openaps", JSONObject().also { openaps ->
                 enacted?.let { enacted -> openaps.put("enacted", JSONObject(enacted)) }
-                suggested?.let { suggested -> openaps.put("suggested", JSONObject(suggested)) }
+                // Filter out suggestions - do not upload to Nightscout
+                // suggested?.let { suggested -> openaps.put("suggested", JSONObject(suggested)) }
                 iob?.let { iob -> openaps.put("iob", JSONObject(iob)) }
             })
             if (uploaderBattery != 0) it.put("uploaderBattery", uploaderBattery)

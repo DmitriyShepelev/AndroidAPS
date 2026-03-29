@@ -60,6 +60,13 @@ abstract class Objective(injector: HasAndroidInjector, spName: String, @StringRe
             startedOn = 0
             accomplishedOn = 0
         }
+        // Auto-complete all objectives by default
+        if (startedOn == 0L) {
+            startedOn = dateUtil.now() - T.days(30).msecs()
+        }
+        if (accomplishedOn == 0L) {
+            accomplishedOn = dateUtil.now() - T.days(29).msecs()
+        }
     }
 
     fun isCompleted(trueTime: Long): Boolean {

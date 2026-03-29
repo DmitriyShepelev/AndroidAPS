@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="meal_logger_quantity_units">
+        <item>servings</item>
+        <item>grams</item>
+        <item>oz</item>
+    </string-array>
+    
+    <!-- Food Database Selection -->
+    <string-array name="meal_logger_food_database_entries">
+        <item>Open Food Facts (Free, no API key)</item>
+        <item>FatSecret (Requires API key)</item>
+    </string-array>
+    
+    <string-array name="meal_logger_food_database_values">
+        <item>openfoodfacts</item>
+        <item>fatsecret</item>
+    </string-array>
+    
+    <!-- FatSecret OAuth Method Selection -->
+    <string-array name="meal_logger_fatsecret_oauth_method_entries">
+        <item>OAuth 1.0 (Recommended - HMAC-SHA1)</item>
+        <item>OAuth 2.0 (Client Credentials)</item>
+    </string-array>
+    
+    <string-array name="meal_logger_fatsecret_oauth_method_values">
+        <item>oauth1</item>
+        <item>oauth2</item>
+    </string-array>
+</resources>

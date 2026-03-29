@@ -34,11 +34,13 @@ import app.aaps.core.interfaces.workflow.CalculationWorkflow
 import app.aaps.core.objects.extensions.combine
 import app.aaps.core.objects.workflow.LoggingWorker
 import app.aaps.core.utils.receivers.DataWorkerStorage
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import app.aaps.core.objects.extensions.iobCalc
 
 class PrepareIobAutosensGraphDataWorker(
     context: Context,
@@ -54,10 +56,27 @@ class PrepareIobAutosensGraphDataWorker(
     @Inject lateinit var persistenceLayer: PersistenceLayer
     @Inject lateinit var rxBus: RxBus
     @Inject lateinit var decimalFormatter: DecimalFormatter
+    @Inject lateinit var activePlugin: ActivePlugin
     private var ctx: Context
 
     init {
         ctx = rh.getThemedCtx(context)
+    }
+
+    private fun regularInsulinActivityShareAt(time: Long, diaHours: Double, totalActivity: Double): Double {
+        if (totalActivity <= 0.0) return 0.0
+        val windowStart = time - (diaHours * 3600000.0).toLong()
+        val boluses = persistenceLayer.getBolusesFromTime(windowStart, true).blockingGet()
+        var regularActivity = 0.0
+        boluses.forEach { t ->
+            if (t.isValid && t.timestamp < time) {
+                val contrib = t.iobCalc(activePlugin, time, diaHours)
+                val isRegular = t.icfg?.insulinLabel?.equals("Regular Insulin", ignoreCase = true) == true || t.icfg?.insulinLabel?.equals("Humulin R", ignoreCase = true) == true
+                if (isRegular) regularActivity += contrib.activityContrib
+            }
+        }
+        if (regularActivity <= 0.0) return 0.0
+        return (regularActivity / totalActivity).coerceIn(0.0, 1.0)
     }
 
     class PrepareIobAutosensData(
@@ -189,7 +208,10 @@ class PrepareIobAutosensGraphDataWorker(
                 val devBgiScale = overviewMenus.isEnabledIn(OverviewMenus.CharType.DEV) == overviewMenus.isEnabledIn(OverviewMenus.CharType.BGI)
                 val deviation = if (devBgiScale) autosensData.deviation else 0.0
                 val sens = autosensData.sens
-                val bgi: Double = iob.activity * sens * 5.0
+                var bgi: Double = iob.activity * sens * 5.0
+                // Regular Insulin has 2/3 the glucose-lowering effect. Reduce BGI magnitude by 1/3 of its portion.
+                val regularShare = regularInsulinActivityShareAt(time, profile.dia, iob.activity)
+                if (regularShare > 0.0) bgi -= sens * 5.0 * (iob.activity * regularShare / 3.0)
                 if (time <= now) bgiArrayHist.add(ScaledDataPoint(time, bgi, data.overviewData.bgiScale))
                 else bgiArrayPrediction.add(ScaledDataPoint(time, bgi, data.overviewData.bgiScale))
                 data.overviewData.maxBGIValue = max(data.overviewData.maxBGIValue, max(abs(bgi), deviation))

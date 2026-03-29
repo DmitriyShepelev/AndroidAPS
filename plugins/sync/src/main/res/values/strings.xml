@@ -247,4 +247,282 @@
     <string name="garmin_request_key">Request Key</string>
     <string name="garmin_request_key_summary">Optional key to secure HTTP communication between Garmin device and AAPS.</string>
 
+    <!-- Samsung Health -->
+    <string name="key_samsung_health_enabled" translatable="false">samsung_health_enabled</string>
+    <string name="key_samsung_health_upload_steps" translatable="false">samsung_health_upload_steps</string>
+    <string name="key_samsung_health_upload_heart_rate" translatable="false">samsung_health_upload_heart_rate</string>
+    <string name="key_samsung_health_upload_sleep" translatable="false">samsung_health_upload_sleep</string>
+    <string name="key_samsung_health_upload_exercise" translatable="false">samsung_health_upload_exercise</string>
+    <string name="key_samsung_health_upload_blood_pressure" translatable="false">samsung_health_upload_blood_pressure</string>
+    <string name="key_samsung_health_upload_blood_glucose" translatable="false">samsung_health_upload_blood_glucose</string>
+    <string name="key_samsung_health_upload_oxygen_saturation" translatable="false">samsung_health_upload_oxygen_saturation</string>
+    <string name="key_samsung_health_upload_body_composition" translatable="false">samsung_health_upload_body_composition</string>
+    <string name="key_samsung_health_upload_water" translatable="false">samsung_health_upload_water</string>
+    <string name="key_samsung_health_upload_body_temperature" translatable="false">samsung_health_upload_body_temperature</string>
+    <string name="key_samsung_health_upload_skin_temperature" translatable="false">samsung_health_upload_skin_temperature</string>
+    <string name="key_samsung_health_upload_floors_climbed" translatable="false">samsung_health_upload_floors_climbed</string>
+    <string name="key_samsung_health_upload_exercise_location" translatable="false">samsung_health_upload_exercise_location</string>
+    <string name="key_samsung_health_upload_user_profile" translatable="false">samsung_health_upload_user_profile</string>
+
+    <!-- Samsung Health Sync State (last successful upload timestamps per data type) -->
+    <string name="key_samsung_health_last_sync_steps" translatable="false">samsung_health_last_sync_steps</string>
+    <string name="key_samsung_health_last_sync_heart_rate" translatable="false">samsung_health_last_sync_heart_rate</string>
+    <string name="key_samsung_health_last_sync_sleep" translatable="false">samsung_health_last_sync_sleep</string>
+    <string name="key_samsung_health_last_sync_exercise" translatable="false">samsung_health_last_sync_exercise</string>
+    <string name="key_samsung_health_last_sync_blood_pressure" translatable="false">samsung_health_last_sync_blood_pressure</string>
+    <string name="key_samsung_health_last_sync_blood_glucose" translatable="false">samsung_health_last_sync_blood_glucose</string>
+    <string name="key_samsung_health_last_sync_oxygen_saturation" translatable="false">samsung_health_last_sync_oxygen_saturation</string>
+    <string name="key_samsung_health_last_sync_body_composition" translatable="false">samsung_health_last_sync_body_composition</string>
+    <string name="key_samsung_health_last_sync_water" translatable="false">samsung_health_last_sync_water</string>
+    <string name="key_samsung_health_last_sync_body_temperature" translatable="false">samsung_health_last_sync_body_temperature</string>
+    <string name="key_samsung_health_last_sync_skin_temperature" translatable="false">samsung_health_last_sync_skin_temperature</string>
+    <string name="key_samsung_health_last_sync_floors_climbed" translatable="false">samsung_health_last_sync_floors_climbed</string>
+    <string name="key_samsung_health_last_sync_exercise_location" translatable="false">samsung_health_last_sync_exercise_location</string>
+    <string name="key_samsung_health_last_sync_user_profile" translatable="false">samsung_health_last_sync_user_profile</string>
+    <string name="key_samsung_health_last_sync_energy_score" translatable="false">samsung_health_last_sync_energy_score</string>
+    
+    <string name="samsung_health_title">Samsung Health Sync</string>
+    <string name="samsung_health_short_name">SHealth</string>
+    <string name="description_samsung_health">Synchronizes Samsung Health data with Nightscout</string>
+    
+    <string name="samsung_health_data_types">Data Types to Upload</string>
+    <string name="samsung_health_steps">Steps</string>
+    <string name="samsung_health_steps_summary">Upload daily step count data</string>
+    <string name="samsung_health_heart_rate">Heart Rate</string>
+    <string name="samsung_health_heart_rate_summary">Upload heart rate measurements</string>
+    <string name="samsung_health_sleep">Sleep</string>
+    <string name="samsung_health_sleep_summary">Upload sleep duration and stages</string>
+    <string name="samsung_health_exercise">Exercise</string>
+    <string name="samsung_health_exercise_summary">Upload exercise sessions and activities</string>
+    <string name="samsung_health_blood_pressure">Blood Pressure</string>
+    <string name="samsung_health_blood_pressure_summary">Upload blood pressure readings</string>
+    <string name="samsung_health_blood_glucose">Blood Glucose</string>
+    <string name="samsung_health_blood_glucose_summary">Upload blood glucose measurements</string>
+    <string name="samsung_health_oxygen_saturation">Oxygen Saturation</string>
+    <string name="samsung_health_oxygen_saturation_summary">Upload SpO2 measurements</string>
+    <string name="samsung_health_body_composition">Body Composition</string>
+    <string name="samsung_health_body_composition_summary">Upload weight, body fat, and BMI data</string>
+    <string name="samsung_health_water">Water Intake</string>
+    <string name="samsung_health_water_summary">Upload water consumption data</string>
+    <string name="samsung_health_body_temperature">Body Temperature</string>
+    <string name="samsung_health_body_temperature_summary">Upload body temperature readings</string>
+    <string name="samsung_health_skin_temperature">Skin Temperature</string>
+    <string name="samsung_health_skin_temperature_summary">Upload skin temperature readings during sleep</string>
+    <string name="samsung_health_floors_climbed">Floors Climbed</string>
+    <string name="samsung_health_floors_climbed_summary">Upload floors climbed count</string>
+    <string name="samsung_health_exercise_location">Exercise Location</string>
+    <string name="samsung_health_exercise_location_summary">Upload GPS location data for exercises</string>
+    <string name="samsung_health_user_profile">User Profile</string>
+    <string name="samsung_health_user_profile_summary">Upload user profile data (height, weight, gender, age)</string>
+    
+    <!-- Samsung Health Sync Settings -->
+    <string name="key_samsung_health_sync_interval" translatable="false">samsung_health_sync_interval_minutes</string>
+    <string name="samsung_health_sync_settings">Sync Settings</string>
+    <string name="samsung_health_sync_interval">Sync Interval (minutes)</string>
+    <string name="samsung_health_sync_interval_summary">How often to poll Samsung Health for updates (1-60 minutes)</string>
+    <string name="samsung_health_sync_now">Sync Now</string>
+    <string name="samsung_health_auto_sync">Enable automatic sync</string>
+    <string name="samsung_health_auto_sync_summary">Automatically sync Samsung Health data at the configured interval</string>
+    <string name="samsung_health_next_sync">Next sync in %1$d minutes</string>
+    <string name="samsung_health_sync_disabled">Automatic sync disabled</string>
+
+    <!-- Meal Logger -->
+    <string name="key_meal_logger_enabled" translatable="false">meal_logger_enabled</string>
+    <string name="meal_logger_title">Meal Logger</string>
+    <string name="meal_logger_short_name">Meals</string>
+    <string name="description_meal_logger">Log meals with barcode scanning and food database. Uploads nutrition to Nightscout.</string>
+    
+    <!-- Meal Logger UI -->
+    <string name="meal_logger_ready">Ready to log meals</string>
+    <string name="meal_logger_search_food">Search Food</string>
+    <string name="meal_logger_search_hint">Search food database…</string>
+    <string name="meal_logger_search">Search</string>
+    <string name="meal_logger_scan_barcode">Scan Barcode</string>
+    <string name="meal_logger_scan_instruction">Point camera at barcode</string>
+    <string name="meal_logger_searching">Searching…</string>
+    <string name="meal_logger_looking_up_barcode">Looking up barcode…</string>
+    <string name="meal_logger_product_found">Product found</string>
+    <string name="meal_logger_no_results">No results found</string>
+    <string name="meal_logger_found_results">Found %1$d results</string>
+    <string name="meal_logger_search_results">Search Results</string>
+    <string name="meal_logger_enter_search_query">Enter a search term</string>
+    <string name="meal_logger_clear_search">Clear search</string>
+    
+    <!-- Food Details -->
+    <string name="meal_logger_per_100g">Per 100g</string>
+    <string name="meal_logger_per_serving">Per serving (%s)</string>
+    <string name="meal_logger_calories_format">Calories: %.0f kcal</string>
+    <string name="meal_logger_carbs_format">Carbs: %.1fg</string>
+    <string name="meal_logger_protein_format">Protein: %.1fg</string>
+    <string name="meal_logger_fat_format">Fat: %.1fg</string>
+    <string name="meal_logger_net_carbs_format">Net Carbs: %.1fg</string>
+    <string name="meal_logger_fiber_format">Fiber: %.1fg</string>
+    <string name="meal_logger_sugar_format">Sugar: %.1fg</string>
+    <string name="meal_logger_quantity">Quantity</string>
+    <string name="meal_logger_add_to_meal">Add to Meal</string>
+    <string name="meal_logger_update_meal_item">Update</string>
+    <string name="meal_logger_select_food_first">Select a food item first</string>
+    <string name="meal_logger_added_to_meal">Added %1$s to meal</string>
+    
+    <!-- Meal Composition -->
+    <string name="meal_logger_current_meal">Meal</string>
+    <string name="meal_logger_meal_name_hint">Meal name (optional)</string>
+    <string name="meal_logger_notes_hint">Notes (optional)</string>
+    <string name="meal_logger_composed_meal">Composed Meal</string>
+    <string name="meal_logger_total_calories">Total: %.0f cal</string>
+    <string name="meal_logger_total_carbs">Carbs: %.1fg</string>
+    <string name="meal_logger_total_protein">Protein: %.1fg</string>
+    <string name="meal_logger_total_fat">Fat: %.1fg</string>
+    <string name="meal_logger_total_net_carbs">Net Carbs: %.1fg</string>
+    <string name="meal_logger_edit_meal">SAVE</string>
+    <string name="meal_logger_clear">Clear</string>
+    <string name="meal_logger_no_food_selected">No food selected</string>
+    <string name="meal_logger_components">Components</string>
+    <string name="meal_logger_total_nutrition">Total Nutrition</string>
+    <string name="meal_logger_builder_instructions">Swipe to remove items, drag to reorder</string>
+    <string name="meal_logger_search_or_scan">Search or Scan More</string>
+    <string name="meal_logger_add_current_to_meal">Add Current Selection</string>
+    <string name="meal_logger_save_template">Save Template</string>
+    <string name="meal_logger_log_now">Log Now</string>
+    <string name="meal_logger_add_components_first">Add food items first</string>
+    <string name="meal_logger_template_saved">Meal template saved</string>
+    <string name="meal_logger_add_from_main">Select a food item from search/scan first</string>
+    <string name="meal_logger_no_components">No components added</string>
+    <string name="meal_logger_total_nutrition_format">%1$.0f cal | %2$.1fg carbs (%3$.1fg net) | %4$.1fg protein | %5$.1fg fat</string>
+    <string name="meal_logger_drag_to_reorder">Drag to reorder</string>
+    
+    <!-- Logging -->
+    <string name="meal_logger_logging_meal">Logging meal…</string>
+    <string name="meal_logger_log_meal">Log Meal</string>
+    <string name="meal_logger_log_confirm_title">Log %1$s?</string>
+    <string name="meal_logger_meal_logged_success">Meal logged successfully!</string>
+    <string name="meal_logger_error">Error: %1$s</string>
+    <string name="meal_logger_time_label">Time:</string>
+    <string name="meal_logger_time_now">Now</string>
+    
+    <!-- Favorites -->
+    <string name="meal_logger_favorite_meals">Favorite Meals</string>
+    <string name="meal_logger_favorite_foods">Favorite Foods</string>
+    <string name="meal_logger_log_favorite_meal">Log Favorite Meal?</string>
+    <string name="meal_logger_log_favorite_meal_message">Log \"%1$s\" now?</string>
+    <string name="meal_logger_add_favorite">Add to favorites</string>
+    <string name="meal_logger_remove_favorite">Remove from favorites</string>
+    <string name="meal_logger_remove_component">Remove from meal</string>
+    <string name="meal_logger_component_removed">%1$s removed from meal</string>
+    <string name="meal_logger_edit_favorite">Edit favorite meal</string>
+    <string name="meal_logger_added_to_favorites">%1$s added to favorites</string>
+    <string name="meal_logger_removed_from_favorites">%1$s removed from favorites</string>
+    <string name="meal_logger_favorite_loaded">Favorite loaded - adjust quantity and log</string>
+    <string name="meal_logger_toggle_favorite">Toggle favorite</string>
+    
+    <!-- Insulin Dose -->
+    <string name="meal_logger_suggested_dose">Estimated dose (tap for details)</string>
+    <string name="meal_logger_calculate_dose">Calculate Dose</string>
+    <string name="meal_logger_dose_net_carbs">Net Carbs: %.1fg</string>
+    <string name="meal_logger_dose_protein">Protein: %.1fg</string>
+    <string name="meal_logger_dose_option_a">All Regular: %.1f U</string>
+    <string name="meal_logger_dose_option_b">%1$.1f U Rapid + %2$.1f U Regular</string>
+    <string name="meal_logger_dose_calculation_title">Dose Calculation Details</string>
+    
+    <!-- Correction Dose -->
+    <string name="meal_logger_correction_dose">Correction: %1$+.1f U</string>
+    <string name="meal_logger_correction_info">BG: %1$.0f → %2$.0f (ISF: %3$.0f)</string>
+    <string name="meal_logger_correction_info_mmol">BG: %1$.1f → %2$.1f (ISF: %3$.1f)</string>
+    <string name="meal_logger_no_bg_data">No current BG data</string>
+    <string name="meal_logger_include_correction">Include correction</string>
+    <string name="meal_logger_dose_option_a_with_correction">All Regular: %.1f U (with correction)</string>
+    <string name="meal_logger_dose_option_b_with_correction">%1$.1f U Rapid + %2$.1f U Regular (with correction)</string>
+    <string name="meal_logger_correction_above_target">Above target - add insulin</string>
+    <string name="meal_logger_correction_below_target">Below target - reduce insulin</string>
+    <string name="meal_logger_correction_on_target">On target - no correction needed</string>
+    
+    <!-- AI-Suggested Dose -->
+    <string name="meal_logger_ai_suggestion_enabled">Enable AI Dose Suggestions</string>
+    <string name="meal_logger_ai_suggestion_summary">Request AI-powered insulin dose suggestions when logging meals</string>
+    <string name="meal_logger_ai_suggested_dose">🤖 AI-Suggested Dose</string>
+    <string name="meal_logger_ai_dose_loading">Getting AI dose suggestion…</string>
+    <string name="meal_logger_ai_dose_error">AI suggestion error: %1$s</string>
+    <string name="meal_logger_get_ai_suggestion">Get AI Suggestion</string>
+    <string name="meal_logger_ai_preview_note">Preview only – meal will not be logged</string>
+    <string name="meal_logger_ai_suggestion_title">Get AI Dose Suggestion</string>
+    <string name="meal_logger_ai_context_label">Additional context (optional)</string>
+    <string name="meal_logger_ai_context_hint">e.g., higher fat content, pre-exercise, feeling unwell…</string>
+    
+    <!-- Manual Insulin Entry -->
+    <string name="meal_logger_insulin_section">Insulin Doses (Manual Record)</string>
+    <string name="meal_logger_insulin_humulin_r">Regular Insulin</string>
+    <string name="meal_logger_insulin_lyumjev">Lyumjev</string>
+    <string name="meal_logger_insulin_units_hint">Units</string>
+    <string name="meal_logger_insulin_offset_label">Pre-bolus time (0 = with meal)</string>
+    <string name="meal_logger_insulin_offset_now">Now (with meal)</string>
+    <string name="meal_logger_insulin_offset_before">%1$d min before meal</string>
+    <string name="meal_logger_minutes_before_meal">min before meal</string>
+    <string name="meal_logger_insulin_start_timer">Start Timer</string>
+    <string name="meal_logger_insulin_timer_running">Timer: %1$d min remaining</string>
+    <string name="meal_logger_insulin_timer_alert">Time to eat! Insulin was injected %1$d minutes ago.</string>
+    <string name="meal_logger_insulin_manual_note">⚠️ These are manual records only - they do NOT affect closed loop calculations</string>
+    <string name="meal_logger_insulin_suggested">Suggested: %.1f U</string>
+    
+    <!-- Recent Meals -->
+    <string name="meal_logger_recent_meals">Recent Meals</string>
+    <string name="meal_logger_recent_meals_edit">Tap to edit</string>
+    <string name="meal_logger_recent_meals_empty">No recent meals</string>
+    <string name="meal_logger_edit_meal_title">Edit Meal</string>
+    <string name="meal_logger_update_meal">Update Meal</string>
+    <string name="meal_logger_meal_updated">Meal updated successfully</string>
+    <string name="meal_logger_meal_update_error">Error updating meal: %1$s</string>
+    
+    <!-- Custom Food -->
+    <string name="meal_logger_create_custom_food">Create Custom Food</string>
+    <string name="meal_logger_create_custom_food_short">Custom Food</string>
+    <string name="meal_logger_quick_glucose">Glucose</string>
+    <string name="meal_logger_glucose_logged">Logged 4g Lift glucose tablet</string>
+    <string name="meal_logger_custom_food_basic_info">Basic Information</string>
+    <string name="meal_logger_custom_food_name">Food Name *</string>
+    <string name="meal_logger_custom_food_brand">Brand (optional)</string>
+    <string name="meal_logger_custom_food_serving_size">Serving Size</string>
+    <string name="meal_logger_custom_food_serving_unit">Unit (g, ml, etc.)</string>
+    <string name="meal_logger_custom_food_nutrition">Nutrition Facts (per serving)</string>
+    <string name="meal_logger_custom_food_nutrition_hint">Enter nutrition values per serving</string>
+    <string name="meal_logger_custom_food_calories_hint">Calories (kcal)</string>
+    <string name="meal_logger_custom_food_carbs_hint">Carbs (g) *</string>
+    <string name="meal_logger_custom_food_protein_hint">Protein (g)</string>
+    <string name="meal_logger_custom_food_fat_hint">Fat (g)</string>
+    <string name="meal_logger_custom_food_additional_nutrition">Additional Nutrition (for net carbs calculation)</string>
+    <string name="meal_logger_custom_food_fiber_hint">Fiber (g)</string>
+    <string name="meal_logger_custom_food_sugar_hint">Sugar (g)</string>
+    <string name="meal_logger_custom_food_sugar_alcohols_hint">Sugar Alcohols (g)</string>
+    <string name="meal_logger_custom_food_sodium_hint">Sodium (mg)</string>
+    <string name="meal_logger_custom_food_save">Save Food</string>
+    <string name="meal_logger_custom_food_name_required">Food name is required</string>
+    <string name="meal_logger_custom_food_carbs_required">Carbs value is required</string>
+    <string name="meal_logger_custom_food_created">Custom food \"%1$s\" created</string>
+    <string name="meal_logger_custom_foods">Custom Foods</string>
+    <string name="meal_logger_edit_custom_food">Edit Custom Food</string>
+
+    <!-- Food Database Selection -->
+    <string name="key_meal_logger_food_database" translatable="false">meal_logger_food_database</string>
+    <string name="key_meal_logger_fatsecret_consumer_key" translatable="false">meal_logger_fatsecret_consumer_key</string>
+    <string name="key_meal_logger_fatsecret_consumer_secret" translatable="false">meal_logger_fatsecret_consumer_secret</string>
+    <string name="key_meal_logger_fatsecret_oauth_method" translatable="false">meal_logger_fatsecret_oauth_method</string>
+    
+    <string name="meal_logger_food_database_title">Food Database</string>
+    <string name="meal_logger_food_database_summary">Select which food database to use for searches</string>
+    
+    <string name="meal_logger_openfoodfacts_title">Open Food Facts</string>
+    <string name="meal_logger_openfoodfacts_summary">Free, open-source food database with excellent barcode coverage. No API key required.</string>
+    
+    <string name="meal_logger_fatsecret_category">FatSecret Settings</string>
+    <string name="meal_logger_fatsecret_title">FatSecret</string>
+    <string name="meal_logger_fatsecret_summary">Popular food database with comprehensive nutritional info. Requires free API credentials.</string>
+    <string name="meal_logger_fatsecret_oauth_method_title">Authentication Method</string>
+    <string name="meal_logger_fatsecret_oauth_method_summary">OAuth 1.0 (recommended) uses Consumer Key/Secret with HMAC-SHA1. OAuth 2.0 uses Client Credentials flow.</string>
+    <string name="meal_logger_fatsecret_consumer_key">Consumer Key / Client ID</string>
+    <string name="meal_logger_fatsecret_consumer_key_summary">Your FatSecret Platform API Consumer Key (OAuth 1.0) or Client ID (OAuth 2.0)</string>
+    <string name="meal_logger_fatsecret_consumer_secret">Consumer Secret / Client Secret</string>
+    <string name="meal_logger_fatsecret_consumer_secret_summary">Your FatSecret Platform API Consumer Secret (OAuth 1.0) or Client Secret (OAuth 2.0)</string>
+    <string name="meal_logger_fatsecret_info_title">Get FatSecret API Credentials</string>
+    <string name="meal_logger_fatsecret_info_summary">Register for free at platform.fatsecret.com/my-account/api-key to get API credentials</string>
+    <string name="meal_logger_fatsecret_not_configured">FatSecret API credentials not configured. Please enter your credentials in settings.</string>
+
 </resources>

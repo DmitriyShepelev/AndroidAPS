@@ -59,6 +59,7 @@
     <string name="format_carbs">%1$d g</string>
     <string name="format_hours">%1$.2f h</string>
     <string name="format_mins">%1$d mins</string>
+    <string name="unit_hour_short">h</string>
     <string name="objectives">Objectives</string>
     <string name="please_wait">Please wait…</string>
     <string name="stop">Stop</string>
@@ -158,6 +159,11 @@
     <string name="login">Login</string>
     <string name="prime_fill">Prime/Fill</string>
     <string name="overview_insulin_label">Insulin</string>
+    <string name="insulin_name_label">Insulin name</string>
+    <string name="insulin_option_lyumjev">Lyumjev</string>
+    <string name="insulin_option_ultra_rapid_oref">Ultra-rapid (Oref)</string>
+    <string name="insulin_option_rapid_acting_oref">Rapid-acting (Oref)</string>
+    <string name="insulin_option_free_peak_oref">Free-peak (Oref)</string>
     <string name="stoptemptarget">Stop temp target</string>
     <string name="closedloop">Closed Loop</string>
     <string name="openloop">Open Loop</string>

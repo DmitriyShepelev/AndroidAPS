@@ -24,7 +24,6 @@ fun EB.toRealJson(isAdd: Boolean, dateUtil: DateUtil): JSONObject =
         .put("created_at", dateUtil.toISOString(timestamp))
         .put("enteredBy", "openaps://" + "AndroidAPS")
         .put("eventType", TE.Type.COMBO_BOLUS.text)
-        .put("duration", T.msecs(duration).mins())
         .put("durationInMilliseconds", duration)
         .put("splitNow", 0)
         .put("splitExt", 100)

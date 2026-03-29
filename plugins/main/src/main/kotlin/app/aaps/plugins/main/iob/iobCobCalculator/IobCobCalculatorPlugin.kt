@@ -264,9 +264,35 @@ class IobCobCalculatorPlugin @Inject constructor(
         return iobTotal
     }
 
+    /**
+     * Calculate IOB for loop decisions (excludes manually recorded boluses not accounted in loop)
+     */
+    private fun calculateFromTreatmentsAndTempsForLoop(toTime: Long, profile: Profile): IobTotal {
+        val now = System.currentTimeMillis()
+        val time = ads.roundUpTime(toTime)
+        val bolusIob = calculateIobFromBolusToTime(time, forLoop = true).round()
+        val basalIob = calculateIobToTimeFromTempBasalsIncludingConvertedExtended(time).round()
+        // OpenAPSSMB only
+        // Add expected zero temp basal for next 240 minutes
+        val basalIobWithZeroTemp = basalIob.copy()
+        val t = TB(
+            timestamp = now + 60 * 1000L,
+            duration = 240 * 60 * 1000L,
+            rate = 0.0,
+            isAbsolute = true,
+            type = TB.Type.NORMAL
+        )
+        if (t.timestamp < time) {
+            val calc = t.iobCalc(time, profile, activePlugin.activeInsulin)
+            basalIobWithZeroTemp.plus(calc)
+        }
+        basalIob.iobWithZeroTemp = IobTotal.combine(bolusIob, basalIobWithZeroTemp).round()
+        return IobTotal.combine(bolusIob, basalIob).round()
+    }
+
     private fun calculateFromTreatmentsAndTemps(time: Long, lastAutosensResult: AutosensResult, exerciseMode: Boolean, halfBasalExerciseTarget: Int, isTempTarget: Boolean): IobTotal {
         val now = dateUtil.now()
-        val bolusIob = calculateIobFromBolusToTime(time).round()
+        val bolusIob = calculateIobFromBolusToTime(time, forLoop = true).round()
         val basalIob = getCalculationToTimeTempBasals(time, lastAutosensResult, exerciseMode, halfBasalExerciseTarget, isTempTarget).round()
         // OpenAPSSMB only
         // Add expected zero temp basal for next 240 minutes
@@ -287,6 +313,28 @@ class IobCobCalculatorPlugin @Inject constructor(
         }
         basalIob.iobWithZeroTemp = IobTotal.combine(bolusIob, basalIobWithZeroTemp).round()
         return IobTotal.combine(bolusIob, basalIob).round()
+    }
+
+    // Aggregation of bolus IOB by insulin label for Overview breakdown
+    fun calculateBolusIobByInsulinLabel(now: Long = dateUtil.now()): Map<String, IobTotal> {
+        val profile = profileFunction.getProfile() ?: return emptyMap()
+        val from = now - range()
+        val map = LinkedHashMap<String, IobTotal>()
+        val boluses = persistenceLayer.getBolusesFromTime(now - range(), true).blockingGet()
+        boluses.forEach { b ->
+            if (b.isValid && b.timestamp < now) {
+                var label = b.icfg?.insulinLabel ?: activePlugin.activeInsulin.friendlyName
+                if (label.equals("Humulin R", ignoreCase = true)) {
+                    label = "Regular Insulin"
+                }
+                val diaUsed = profile.dia
+                val contrib = b.iobCalc(activePlugin, now, diaUsed)
+                val acc = map.getOrPut(label) { IobTotal(now) }
+                acc.iob += contrib.iobContrib
+                acc.activity += contrib.activityContrib
+            }
+        }
+        return map
     }
 
     override fun getBasalData(profile: Profile, fromTime: Long): BasalData {
@@ -374,13 +422,14 @@ class IobCobCalculatorPlugin @Inject constructor(
 
     override fun calculateIobArrayInDia(profile: Profile): Array<IobTotal> {
         // predict IOB out to DIA plus 30m
+        // Uses forLoop=true to exclude manually recorded boluses not accounted in loop
         var time = System.currentTimeMillis()
         time = ads.roundUpTime(time)
         val len = ((profile.dia * 60 + 30) / 5).toInt()
         val array = Array(len) { IobTotal(0) }
         for ((pos, i) in (0 until len).withIndex()) {
             val t = time + i * 5 * 60000
-            val iob = calculateFromTreatmentsAndTemps(t, profile)
+            val iob = calculateFromTreatmentsAndTempsForLoop(t, profile)
             array[pos] = iob
         }
         return array
@@ -509,9 +558,10 @@ class IobCobCalculatorPlugin @Inject constructor(
      *  and are calculated towards temporary basals
      *
      * @param toTime timestamp in milliseconds
+     * @param forLoop if true, excludes boluses with accountInLoop=false (for closed loop decisions)
      * @return calculated iob
      */
-    private fun calculateIobFromBolusToTime(toTime: Long): IobTotal {
+    private fun calculateIobFromBolusToTime(toTime: Long, forLoop: Boolean = false): IobTotal {
         val total = IobTotal(toTime)
         val profile = profileFunction.getProfile() ?: return total
         val dia = profile.dia
@@ -521,7 +571,8 @@ class IobCobCalculatorPlugin @Inject constructor(
         val boluses = persistenceLayer.getBolusesFromTime(toTime - range(), true).blockingGet()
 
         boluses.forEach { t ->
-            if (t.isValid && t.timestamp < toTime) {
+            // Skip boluses not accounted in loop when calculating IOB for loop decisions
+            if (t.isValid && t.timestamp < toTime && (!forLoop || t.accountInLoop)) {
                 val tIOB = t.iobCalc(activePlugin, toTime, dia)
                 total.iob += tIOB.iobContrib
                 total.activity += tIOB.activityContrib

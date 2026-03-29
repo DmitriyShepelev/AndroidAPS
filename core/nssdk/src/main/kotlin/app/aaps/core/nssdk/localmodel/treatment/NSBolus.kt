@@ -22,7 +22,9 @@ data class NSBolus(
     override var app: String? = null,
     val insulin: Double,
     val type: BolusType,
-    val isBasalInsulin: Boolean
+    val isBasalInsulin: Boolean,
+    val insulinType: String? = null,
+    val insulinConfiguration: Map<String, Long>? = null
 
 ) : NSTreatment {
 

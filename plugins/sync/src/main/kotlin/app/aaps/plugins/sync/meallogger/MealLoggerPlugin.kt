@@ -1,0 +1,1406 @@
+package app.aaps.plugins.sync.meallogger
+
+import android.content.Context
+import androidx.preference.PreferenceManager
+import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.DS
+import app.aaps.core.data.model.ICfg
+import app.aaps.core.data.model.TE
+import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.data.ue.Action
+import app.aaps.core.data.ue.Sources
+import app.aaps.core.interfaces.db.PersistenceLayer
+import app.aaps.core.interfaces.iob.GlucoseStatusProvider
+import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.overview.LastBgData
+import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.plugin.PluginBase
+import app.aaps.core.interfaces.plugin.PluginDescription
+import app.aaps.core.interfaces.profile.ProfileFunction
+import app.aaps.core.interfaces.profile.ProfileUtil
+import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.interfaces.rx.AapsSchedulers
+import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.core.interfaces.sync.DataSyncSelector
+import app.aaps.core.keys.DoubleKey
+import app.aaps.core.keys.IntKey
+import app.aaps.core.keys.Preferences
+import app.aaps.plugins.sync.R
+import app.aaps.plugins.sync.meallogger.api.FoodDatabase
+import app.aaps.plugins.sync.meallogger.api.FoodDatabaseProvider
+import app.aaps.plugins.sync.meallogger.api.MealLoggerBackendApi
+import app.aaps.plugins.sync.meallogger.api.MealDoseResponse
+import app.aaps.plugins.sync.meallogger.events.*
+import app.aaps.plugins.sync.meallogger.models.*
+import io.reactivex.rxjava3.disposables.CompositeDisposable
+import io.reactivex.rxjava3.kotlin.plusAssign
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * MealLogger Plugin - Log meals directly from AndroidAPS with barcode scanning
+ * and food database integration. Uploads nutrition data via Nightscout V3.
+ */
+@Singleton
+class MealLoggerPlugin @Inject constructor(
+    aapsLogger: AAPSLogger,
+    rh: ResourceHelper,
+    private val sp: SP,
+    private val rxBus: RxBus,
+    private val aapsSchedulers: AapsSchedulers,
+    private val context: Context,
+    private val foodDatabaseProvider: FoodDatabaseProvider,
+    private val activePlugin: ActivePlugin,
+    private val mealLoggerBackendApi: MealLoggerBackendApi,
+    private val persistenceLayer: PersistenceLayer,
+    private val profileFunction: ProfileFunction,
+    private val profileUtil: ProfileUtil,
+    private val glucoseStatusProvider: GlucoseStatusProvider,
+    private val lastBgData: LastBgData,
+    private val preferences: Preferences
+) : PluginBase(
+    PluginDescription()
+        .mainType(PluginType.SYNC)
+        .fragmentClass(MealLoggerFragment::class.java.name)
+        .pluginIcon(R.drawable.ic_meal_logger)
+        .pluginName(R.string.meal_logger_title)
+        .shortName(R.string.meal_logger_short_name)
+        .preferencesId(R.xml.pref_meal_logger)
+        .description(R.string.description_meal_logger),
+    aapsLogger, rh
+) {
+    private val disposable = CompositeDisposable()
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    
+    // Favorites storage keys
+    private val FAVORITE_MEALS_KEY = "meal_logger_favorite_meals"
+    private val FAVORITE_FOODS_KEY = "meal_logger_favorite_foods"
+    private val CUSTOM_FOODS_KEY = "meal_logger_custom_foods"
+    private val RECENT_MEALS_KEY = "meal_logger_recent_meals"
+    private val MAX_RECENT_MEALS = 5
+    
+    // Pending uploads queue
+    private val pendingUploads = mutableListOf<MealEntry>()
+    
+    override fun onStart() {
+        super.onStart()
+        
+        // Subscribe to meal logging events
+        disposable += rxBus
+            .toObservable(EventCalculateInsulinDose::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({ event ->
+                calculateInsulinDose(event.mealEntry)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error calculating insulin dose", it) })
+        
+        aapsLogger.debug(LTag.MEALLOGGER, "MealLogger plugin started")
+    }
+    
+    override fun onStop() {
+        disposable.clear()
+        scope.cancel()
+        super.onStop()
+    }
+    
+    // ================== Food Database Selection ==================
+    
+    /**
+     * Get the currently selected food database
+     */
+    fun getSelectedFoodDatabase(): FoodDatabase = foodDatabaseProvider.getSelectedDatabase()
+    
+    /**
+     * Set the food database to use for searches
+     */
+    fun setFoodDatabase(database: FoodDatabase) {
+        foodDatabaseProvider.setDatabase(database)
+    }
+    
+    /**
+     * Get list of available food databases
+     */
+    fun getAvailableFoodDatabases(): List<FoodDatabase> = foodDatabaseProvider.getAvailableDatabases()
+    
+    /**
+     * Get the display name of the currently selected database
+     */
+    fun getCurrentDatabaseName(): String = foodDatabaseProvider.getCurrentDatabaseName()
+    
+    /**
+     * Check if FatSecret is properly configured
+     */
+    fun isFatSecretConfigured(): Boolean = foodDatabaseProvider.isFatSecretConfigured()
+    
+    /**
+     * Save FatSecret API credentials
+     */
+    fun saveFatSecretCredentials(consumerKey: String, consumerSecret: String) {
+        foodDatabaseProvider.saveFatSecretCredentials(consumerKey, consumerSecret)
+    }
+    
+    // ================== Food Search ==================
+    
+    /**
+     * Search for food products by name
+     */
+    fun searchFood(query: String, page: Int = 1, callback: (Result<FoodSearchResult>) -> Unit) {
+        scope.launch {
+            val result = foodDatabaseProvider.searchProducts(query, page, pageSize = 100)
+            withContext(Dispatchers.Main) {
+                callback(result)
+                result.onSuccess { searchResult ->
+                    rxBus.send(EventFoodSearchResults(query, searchResult.products, searchResult.totalCount, page))
+                }
+            }
+        }
+    }
+    
+    /**
+     * Look up food by barcode
+     */
+    fun lookupBarcode(barcode: String, callback: (Result<FoodProduct>) -> Unit) {
+        scope.launch {
+            val result = foodDatabaseProvider.getProductByBarcode(barcode)
+            withContext(Dispatchers.Main) {
+                callback(result)
+                result.onSuccess { product ->
+                    rxBus.send(EventFoodProductFound(product))
+                }.onFailure { error ->
+                    rxBus.send(EventBarcodeScanFailed(error.message ?: "Unknown error"))
+                }
+            }
+        }
+    }
+    
+    /**
+     * Log a meal and upload to Nightscout
+     */
+    fun logMeal(mealEntry: MealEntry, additionalContext: String? = null, callback: ((Boolean, String?) -> Unit)? = null) {
+        scope.launch {
+            try {
+                // Calculate insulin dose
+                val doseResult = calculateInsulinDoseInternal(mealEntry)
+                
+                // Insert insulin boluses into the database if present
+                insertInsulinBoluses(mealEntry)
+                
+                // Upload to Nightscout via V3 API
+                val uploadSuccess = uploadMealToNightscout(mealEntry)
+                
+                // Add to recent meals
+                addToRecentMeals(mealEntry)
+                
+                withContext(Dispatchers.Main) {
+                    if (uploadSuccess) {
+                        rxBus.send(EventMealLogged(mealEntry, doseResult))
+                        rxBus.send(EventMealUploadedToNightscout(mealEntry.id, true))
+                        rxBus.send(EventMealLoggerStatus("Meal logged successfully", true))
+                        callback?.invoke(true, null)
+                    } else {
+                        // Add to pending uploads for retry
+                        pendingUploads.add(mealEntry)
+                        rxBus.send(EventMealLogged(mealEntry, doseResult))
+                        rxBus.send(EventMealUploadedToNightscout(mealEntry.id, false, "Upload pending"))
+                        rxBus.send(EventMealLoggerStatus("Meal logged, upload pending", false))
+                        callback?.invoke(true, "Upload pending - will retry")
+                    }
+                }
+                
+                aapsLogger.info(LTag.MEALLOGGER, "Meal logged: ${mealEntry.name}, carbs: ${mealEntry.nutrition.carbohydrate}g")
+
+                // Request AI-suggested dose from backend if enabled
+                val aiEnabled = sp.getBoolean("meal_logger_ai_suggestion_enabled", true)
+                if (aiEnabled) {
+                    withContext(Dispatchers.Main) {
+                        requestAIMealDose(mealEntry, additionalContext)
+                    }
+                }
+                
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.MEALLOGGER, "Error logging meal", e)
+                withContext(Dispatchers.Main) {
+                    rxBus.send(EventMealLoggerStatus("Error: ${e.message}", false))
+                    callback?.invoke(false, e.message)
+                }
+            }
+        }
+    }
+    
+    /**
+     * Insert insulin boluses into the AAPS database for IOB tracking.
+     * These are marked as manual records with accountInLoop=false so they:
+     * - Show up in IOB on overview
+     * - Show up in Treatments > Bolus
+     * - Sync to Nightscout
+     * - Do NOT affect closed loop decisions
+     */
+    private suspend fun insertInsulinBoluses(mealEntry: MealEntry) {
+        val insulinEntries = mealEntry.insulinEntries
+        if (insulinEntries.isNullOrEmpty()) {
+            aapsLogger.debug(LTag.MEALLOGGER, "No insulin entries to insert for meal: ${mealEntry.name}")
+            return
+        }
+        
+        val profile = profileFunction.getProfile()
+        val defaultDia = profile?.dia ?: 5.0
+        
+        for (entry in insulinEntries) {
+            try {
+                // Determine insulin configuration based on type
+                val (insulinLabel, diaHours, peakMinutes) = getInsulinConfig(entry.insulinType, defaultDia)
+                
+                // Create bolus object
+                val bolus = BS(
+                    timestamp = entry.timestamp,
+                    amount = entry.units,
+                    type = BS.Type.NORMAL,
+                    notes = "MealLogger meal:${mealEntry.id} - ${mealEntry.name}",
+                    isValid = true,
+                    icfg = ICfg(
+                        insulinLabel = insulinLabel,
+                        insulinEndTime = (diaHours * 3600000.0).toLong(),
+                        peak = (peakMinutes * 60000.0).toLong()
+                    ),
+                    accountInLoop = false  // Manual record - don't affect loop decisions
+                )
+                
+                // Insert into database
+                disposable += persistenceLayer.insertOrUpdateBolus(
+                    bolus = bolus,
+                    action = Action.BOLUS,
+                    source = Sources.MealLogger,
+                    note = "MealLogger meal:${mealEntry.id} - ${mealEntry.name}"
+                ).subscribe(
+                    { result ->
+                        aapsLogger.info(LTag.MEALLOGGER, "Inserted bolus for meal ${mealEntry.name}: ${entry.units}U ${entry.insulinType}")
+                    },
+                    { error ->
+                        aapsLogger.error(LTag.MEALLOGGER, "Failed to insert bolus: ${error.message}", error)
+                    }
+                )
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.MEALLOGGER, "Error inserting bolus for ${entry.insulinType}: ${e.message}", e)
+            }
+        }
+    }
+    
+    /**
+     * Get insulin configuration (label, DIA hours, peak minutes) for a given insulin type
+     */
+    private fun getInsulinConfig(insulinType: String, defaultDia: Double): Triple<String, Double, Double> {
+        return when (insulinType.lowercase()) {
+            "lyumjev" -> Triple("Lyumjev", defaultDia, 45.0)
+            "fiasp" -> Triple("Fiasp", defaultDia, 55.0)
+            "novolog", "novorapid", "aspart" -> Triple("NovoRapid", defaultDia, 75.0)
+            "humalog", "lispro" -> Triple("Humalog", defaultDia, 75.0)
+            "apidra" -> Triple("Apidra", defaultDia, 75.0)
+            "regular insulin", "humulin r", "regular", "humulin" -> Triple("Regular Insulin", preferences.get(DoubleKey.RegularInsulinDia), 0.0)
+            else -> Triple(insulinType, defaultDia, 75.0) // Default to rapid-acting profile
+        }
+    }
+    
+    /**
+     * Update insulin boluses when a meal is edited.
+     * This invalidates old boluses for the meal and inserts new ones.
+     */
+    private suspend fun updateInsulinBoluses(mealEntry: MealEntry) {
+        val mealNote = "MealLogger: ${mealEntry.name}"
+        
+        // First, find and invalidate any existing boluses for this meal
+        // We identify them by the notes field containing the meal identifier
+        try {
+            val now = System.currentTimeMillis()
+            val lookbackMs = 24 * 60 * 60 * 1000L // 24 hours
+            val existingBoluses = persistenceLayer.getBolusesFromTime(now - lookbackMs, true).blockingGet()
+            
+            for (bolus in existingBoluses) {
+                // Check if this bolus belongs to this meal (by meal ID in notes or by meal name)
+                val bolusNotes = bolus.notes ?: ""
+                if (bolusNotes.contains("MealLogger: ${mealEntry.name}") || 
+                    bolusNotes.contains("MealLogger meal:${mealEntry.id}")) {
+                    // Invalidate this bolus
+                    val invalidatedBolus = bolus.copy(isValid = false)
+                    disposable += persistenceLayer.insertOrUpdateBolus(
+                        bolus = invalidatedBolus,
+                        action = Action.BOLUS_REMOVED,
+                        source = Sources.MealLogger,
+                        note = "Updated meal: ${mealEntry.name}"
+                    ).subscribe(
+                        { aapsLogger.info(LTag.MEALLOGGER, "Invalidated old bolus for meal update: ${bolus.amount}U") },
+                        { error -> aapsLogger.error(LTag.MEALLOGGER, "Failed to invalidate bolus: ${error.message}", error) }
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error invalidating old boluses: ${e.message}", e)
+        }
+        
+        // Now insert new boluses for the updated insulin entries
+        val insulinEntries = mealEntry.insulinEntries
+        if (insulinEntries.isNullOrEmpty()) {
+            aapsLogger.debug(LTag.MEALLOGGER, "No insulin entries to insert for updated meal: ${mealEntry.name}")
+            return
+        }
+        
+        val profile = profileFunction.getProfile()
+        val defaultDia = profile?.dia ?: 5.0
+        
+        for (entry in insulinEntries) {
+            try {
+                val (insulinLabel, diaHours, peakMinutes) = getInsulinConfig(entry.insulinType, defaultDia)
+                
+                val bolus = BS(
+                    timestamp = entry.timestamp,
+                    amount = entry.units,
+                    type = BS.Type.NORMAL,
+                    notes = "MealLogger meal:${mealEntry.id} - ${mealEntry.name}",
+                    isValid = true,
+                    icfg = ICfg(
+                        insulinLabel = insulinLabel,
+                        insulinEndTime = (diaHours * 3600000.0).toLong(),
+                        peak = (peakMinutes * 60000.0).toLong()
+                    ),
+                    accountInLoop = false
+                )
+                
+                disposable += persistenceLayer.insertOrUpdateBolus(
+                    bolus = bolus,
+                    action = Action.BOLUS,
+                    source = Sources.MealLogger,
+                    note = "MealLogger meal:${mealEntry.id} - ${mealEntry.name}"
+                ).subscribe(
+                    { aapsLogger.info(LTag.MEALLOGGER, "Inserted updated bolus for meal ${mealEntry.name}: ${entry.units}U ${entry.insulinType}") },
+                    { error -> aapsLogger.error(LTag.MEALLOGGER, "Failed to insert updated bolus: ${error.message}", error) }
+                )
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.MEALLOGGER, "Error inserting updated bolus for ${entry.insulinType}: ${e.message}", e)
+            }
+        }
+    }
+    
+    /**
+     * Request AI-suggested dose preview for currently selected food/meal WITHOUT logging.
+     * This allows users to see what dose the AI would suggest before committing to log the meal.
+     */
+    fun requestAIDoseSuggestionPreview(mealEntry: MealEntry, additionalContext: String? = null) {
+        val aiEnabled = sp.getBoolean("meal_logger_ai_suggestion_enabled", true)
+        if (!aiEnabled) {
+            rxBus.send(EventMealLoggerStatus("AI suggestions are disabled", false))
+            return
+        }
+        
+        aapsLogger.info(LTag.MEALLOGGER, "Requesting AI dose preview (no logging) for: ${mealEntry.name}")
+        rxBus.send(EventMealLoggerStatus("Getting AI dose suggestion...", true))
+        
+        // Use the same backend API as logged meals
+        requestAIMealDose(mealEntry, additionalContext)
+    }
+    
+    /**
+     * Request AI-suggested meal dose from the backend
+     */
+    private fun requestAIMealDose(mealEntry: MealEntry, additionalContext: String? = null) {
+        val mealId = mealEntry.id
+        // Get the configured LLM model from preferences
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val backendUrl = prefs.getString("diabetes_copilot_backend_url", "") ?: ""
+        val llmModel = prefs.getString("diabetes_copilot_llm_model", null)
+        
+        // Set the backend URL if configured
+        if (backendUrl.isNotEmpty()) {
+            mealLoggerBackendApi.setBaseUrl(backendUrl)
+        }
+        
+        aapsLogger.info(LTag.MEALLOGGER, "Requesting AI meal dose suggestion for meal: $mealId")
+        rxBus.send(EventMealLoggerStatus("Getting AI dose suggestion...", true))
+        
+        val mealJson = serializeMealEntry(mealEntry, includeComponents = false)
+
+        mealLoggerBackendApi.sendMealDoseRequest(
+            mealData = mealJson,
+            lookbackMinutes = 60,
+            llmModel = llmModel,
+            additionalContext = additionalContext,
+            callback = object : MealLoggerBackendApi.MealDoseCallback {
+                override fun onMealDoseReceived(response: MealDoseResponse) {
+                    aapsLogger.info(LTag.MEALLOGGER, "Received AI meal dose suggestion: ${response.success}")
+                    
+                    if (response.success && response.response.isNotEmpty()) {
+                        rxBus.send(EventDiabetesCopilotMealDose(
+                            mealId = mealId,
+                            suggestion = response.response,
+                            success = true,
+                            error = null
+                        ))
+                        rxBus.send(EventMealLoggerStatus("AI dose suggestion received", true))
+                    } else {
+                        val errorMsg = response.error ?: "No suggestion available"
+                        rxBus.send(EventDiabetesCopilotMealDose(
+                            mealId = mealId,
+                            suggestion = "",
+                            success = false,
+                            error = errorMsg
+                        ))
+                        rxBus.send(EventMealLoggerStatus("AI suggestion: $errorMsg", false))
+                    }
+                }
+                
+                override fun onMealDoseError(error: String) {
+                    aapsLogger.error(LTag.MEALLOGGER, "Error getting AI meal dose: $error")
+                    rxBus.send(EventDiabetesCopilotMealDose(
+                        mealId = mealId,
+                        suggestion = "",
+                        success = false,
+                        error = error
+                    ))
+                    rxBus.send(EventMealLoggerStatus("AI suggestion error: $error", false))
+                }
+            }
+        )
+    }
+    
+    /**
+     * Upload meal to Nightscout as devicestatus entry using the same pattern as Samsung Health sync
+     */
+    private suspend fun uploadMealToNightscout(mealEntry: MealEntry): Boolean {
+        val nsClient = activePlugin.activeNsClient
+        if (nsClient == null) {
+            aapsLogger.warn(LTag.MEALLOGGER, "NSClient is not available for upload")
+            return false
+        }
+
+        return try {
+            val adjustedNutrition = mealEntry.getAdjustedNutrition()
+            val netCarbs = adjustedNutrition.getNetCarbs()
+            
+            // Create a device status entry with MealLogger nutrition data
+            val deviceStatus = DS(
+                timestamp = mealEntry.timestamp,
+                uploaderBattery = 100,
+                isCharging = null
+            ).apply {
+                device = "MealLogger"
+                
+                // Create samsungHealth JSON matching the MealLoggerNutrition schema
+                // We reuse the samsungHealth field for compatibility with existing backend
+                val nutritionJson = JSONObject().apply {
+                    put("id", mealEntry.id)
+                    put("dataType", "NUTRITION")
+                    put("displayName", "Meal: ${mealEntry.name}")
+                    put("value", adjustedNutrition.calories)
+                    
+                    // Meal identification
+                    put("title", mealEntry.name)
+                    mealEntry.barcode?.let { put("barcode", it) }
+                    put("source", mealEntry.source.name)
+                    
+                    // Core nutrition
+                    put("calories", adjustedNutrition.calories)
+                    put("carbohydrate", adjustedNutrition.carbohydrate)
+                    put("protein", adjustedNutrition.protein)
+                    put("totalFat", adjustedNutrition.totalFat)
+                    put("netCarbs", netCarbs)
+                    
+                    // Detailed nutrition
+                    adjustedNutrition.fiber?.let { put("dietaryFiber", it) }
+                    adjustedNutrition.sugar?.let { put("sugar", it) }
+                    adjustedNutrition.sugarAlcohols?.let { put("sugarAlcohols", it) }
+                    adjustedNutrition.sodium?.let { put("sodium", it) }
+                    adjustedNutrition.saturatedFat?.let { put("saturatedFat", it) }
+                    adjustedNutrition.transFat?.let { put("transFat", it) }
+                    adjustedNutrition.cholesterol?.let { put("cholesterol", it) }
+                    adjustedNutrition.potassium?.let { put("potassium", it) }
+                    adjustedNutrition.vitaminA?.let { put("vitaminA", it) }
+                    adjustedNutrition.vitaminC?.let { put("vitaminC", it) }
+                    adjustedNutrition.calcium?.let { put("calcium", it) }
+                    adjustedNutrition.iron?.let { put("iron", it) }
+                    
+                    // Serving info
+                    put("servingSize", mealEntry.servingSize)
+                    put("servingUnit", mealEntry.servingUnit)
+                    
+                    mealEntry.notes?.let { put("notes", it) }
+                    
+                    // Include insulin entries if present
+                    val insulinEntries = mealEntry.insulinEntries
+                    if (!insulinEntries.isNullOrEmpty()) {
+                        val insulinArray = org.json.JSONArray()
+                        insulinEntries.forEach { entry ->
+                            insulinArray.put(JSONObject().apply {
+                                put("id", entry.id)
+                                put("insulinType", entry.insulinType)
+                                put("units", entry.units)
+                                put("timeOffsetMinutes", entry.timeOffsetMinutes)
+                                put("timestamp", entry.timestamp)
+                                put("isManualRecord", entry.isManualRecord)
+                            })
+                        }
+                        put("insulinEntries", insulinArray)
+                    }
+                    
+                    // Include individual food components if present
+                    val components = mealEntry.components
+                    if (!components.isNullOrEmpty()) {
+                        val componentsArray = org.json.JSONArray()
+                        components.forEach { component ->
+                            val componentNutrition = component.getTotalNutrition()
+                            componentsArray.put(JSONObject().apply {
+                                put("name", component.name)
+                                put("quantity", component.quantity)
+                                put("quantityUnit", component.quantityUnit)
+                                
+                                // Include barcode if from scanned product
+                                component.foodProduct?.barcode?.let { put("barcode", it) }
+                                component.foodProduct?.brand?.let { put("brand", it) }
+                                
+                                // Component nutrition (scaled by quantity)
+                                put("nutrition", JSONObject().apply {
+                                    put("calories", componentNutrition.calories)
+                                    put("carbohydrate", componentNutrition.carbohydrate)
+                                    put("protein", componentNutrition.protein)
+                                    put("totalFat", componentNutrition.totalFat)
+                                    componentNutrition.fiber?.let { put("fiber", it) }
+                                    componentNutrition.sugar?.let { put("sugar", it) }
+                                    componentNutrition.sugarAlcohols?.let { put("sugarAlcohols", it) }
+                                    componentNutrition.sodium?.let { put("sodium", it) }
+                                    componentNutrition.saturatedFat?.let { put("saturatedFat", it) }
+                                    componentNutrition.transFat?.let { put("transFat", it) }
+                                    componentNutrition.cholesterol?.let { put("cholesterol", it) }
+                                    componentNutrition.potassium?.let { put("potassium", it) }
+                                    componentNutrition.vitaminA?.let { put("vitaminA", it) }
+                                    componentNutrition.vitaminC?.let { put("vitaminC", it) }
+                                    componentNutrition.calcium?.let { put("calcium", it) }
+                                    componentNutrition.iron?.let { put("iron", it) }
+                                })
+                            })
+                        }
+                        put("components", componentsArray)
+                    }
+                }
+                
+                nutrition = nutritionJson.toString()
+            }
+            
+            val dataPair = DataSyncSelector.PairDeviceStatus(deviceStatus, mealEntry.timestamp)
+            
+            // Upload using NSClient
+            nsClient.nsAdd("devicestatus", dataPair, "MealLogger ${mealEntry.name}")
+            
+            aapsLogger.info(LTag.MEALLOGGER, "Uploaded meal to Nightscout: ${mealEntry.name}")
+            true
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Failed to upload meal to Nightscout", e)
+            false
+        }
+    }
+    
+    /**
+     * Calculate insulin dose for a meal
+     */
+    private fun calculateInsulinDose(mealEntry: MealEntry) {
+        scope.launch {
+            val result = calculateInsulinDoseInternal(mealEntry)
+            withContext(Dispatchers.Main) {
+                rxBus.send(EventInsulinDoseCalculated(result))
+            }
+        }
+    }
+    
+    /**
+     * Internal insulin dose calculation using the formula from system_prompt.md
+     */
+    private fun calculateInsulinDoseInternal(mealEntry: MealEntry): InsulinDoseResult {
+        val adjustedNutrition = mealEntry.getAdjustedNutrition()
+        val netCarbs = adjustedNutrition.getNetCarbs()
+        val protein = adjustedNutrition.protein
+        
+        // Get user weight from profile or use default
+        val weightLbs = sp.getDouble("user_weight_lbs", 140.0)
+        val weightFactor = weightLbs / 140.0
+        
+        // Formula from system_prompt.md:
+        // Protein_Regular = (P_g / 9) × Weight_Factor
+        // Carb_Regular = (Net_carbs / 8) × Weight_Factor
+        // Carb_Rapid = Carb_Regular × 0.66
+        
+        val proteinRegular = (protein / 9.0) * weightFactor
+        val carbsRegular = (netCarbs / 8.0) * weightFactor
+        val carbsRapid = carbsRegular * 0.66
+        
+        // Option A: All Regular = Protein_Regular + Carb_Regular
+        val totalRegularDose = proteinRegular + carbsRegular
+        
+        // Option B: Rapid portion = Carb_Rapid, Regular portion = Protein_Regular
+        val totalRapidDose = carbsRapid
+        
+        // Calculate correction dose based on current BG, ISF, and target BG
+        val correctionData = calculateCorrectionDose()
+        
+        return InsulinDoseResult(
+            mealEntry = mealEntry,
+            netCarbs = netCarbs,
+            protein = protein,
+            carbsRegular = carbsRegular,
+            carbsRapid = carbsRapid,
+            proteinRegular = proteinRegular,
+            totalRegularDose = totalRegularDose,
+            totalRapidDose = totalRapidDose,
+            currentBgMgdl = correctionData?.currentBgMgdl,
+            targetBgMgdl = correctionData?.targetBgMgdl,
+            isfMgdl = correctionData?.isfMgdl,
+            correctionDose = correctionData?.correctionDose,
+            historicalMatch = null,  // TODO: Implement historical matching
+            activityAdjustmentNote = null  // TODO: Implement activity adjustment
+        )
+    }
+    
+    /**
+     * Data class for correction dose calculation result
+     */
+    private data class CorrectionDoseData(
+        val currentBgMgdl: Double,
+        val targetBgMgdl: Double,
+        val isfMgdl: Double,
+        val correctionDose: Double
+    )
+    
+    /**
+     * Calculate correction dose based on current BG, ISF, and target BG
+     * Formula: Correction = (Current BG - Target BG) / ISF
+     * Returns null if current BG data is not available
+     */
+    private fun calculateCorrectionDose(): CorrectionDoseData? {
+        // Try to get current BG from multiple sources
+        var currentBgMgdl: Double? = null
+        
+        // First try glucoseStatusProvider (preferred, has trend data)
+        val glucoseStatus = glucoseStatusProvider.glucoseStatusData
+        if (glucoseStatus != null && glucoseStatus.glucose > 0) {
+            currentBgMgdl = glucoseStatus.glucose
+            aapsLogger.debug(LTag.MEALLOGGER, "Got BG from glucoseStatusProvider: $currentBgMgdl")
+        }
+        
+        // Fallback to lastBgData (more reliable for display purposes)
+        if (currentBgMgdl == null) {
+            val lastBg = lastBgData.lastBg()
+            if (lastBg != null && lastBg.recalculated > 0) {
+                currentBgMgdl = lastBg.recalculated
+                aapsLogger.debug(LTag.MEALLOGGER, "Got BG from lastBgData: $currentBgMgdl")
+            }
+        }
+        
+        if (currentBgMgdl == null || currentBgMgdl <= 0) {
+            aapsLogger.debug(LTag.MEALLOGGER, "No valid current BG available from any source")
+            return null
+        }
+        
+        // Get current profile
+        val profile = profileFunction.getProfile()
+        if (profile == null) {
+            aapsLogger.debug(LTag.MEALLOGGER, "No profile available for correction calculation")
+            return null
+        }
+        
+        // Get ISF (Insulin Sensitivity Factor) in mg/dL per unit
+        val isfMgdl = profile.getIsfMgdl("MealLoggerPlugin")
+        if (isfMgdl <= 0) {
+            aapsLogger.debug(LTag.MEALLOGGER, "Invalid ISF: $isfMgdl")
+            return null
+        }
+        
+        // Get target BG (use the midpoint of low and high target)
+        val targetLowMgdl = profile.getTargetLowMgdl()
+        val targetHighMgdl = profile.getTargetHighMgdl()
+        val targetBgMgdl = (targetLowMgdl + targetHighMgdl) / 2.0
+        
+        // Calculate correction dose: (Current BG - Target BG) / ISF
+        // Positive if above target, negative if below target
+        val correctionDose = (currentBgMgdl - targetBgMgdl) / isfMgdl
+        
+        aapsLogger.debug(LTag.MEALLOGGER, "Correction dose calculation: currentBG=$currentBgMgdl, targetBG=$targetBgMgdl, ISF=$isfMgdl, correction=$correctionDose")
+        
+        return CorrectionDoseData(
+            currentBgMgdl = currentBgMgdl,
+            targetBgMgdl = targetBgMgdl,
+            isfMgdl = isfMgdl,
+            correctionDose = correctionDose
+        )
+    }
+    
+    /**
+     * Get favorite meals (persisted), sorted by name ascending (A-Z)
+     */
+    fun getFavoriteMeals(): List<MealEntry> {
+        val json = sp.getString(FAVORITE_MEALS_KEY, "[]")
+        return try {
+            val jsonArray = org.json.JSONArray(json)
+            (0 until jsonArray.length()).mapNotNull { i ->
+                deserializeMealEntry(jsonArray.getJSONObject(i))
+            }.sortedBy { it.name.lowercase() }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error loading favorite meals", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Search favorite meals
+     */
+    fun searchFavoriteMeals(query: String): List<MealEntry> {
+        val allMeals = getFavoriteMeals()
+        if (query.isBlank()) return allMeals
+
+        val lowercaseQuery = query.trim().lowercase()
+        return allMeals.filter { meal ->
+            meal.name.lowercase().contains(lowercaseQuery) ||
+                    (meal.notes?.lowercase()?.contains(lowercaseQuery) == true)
+        }
+    }
+    
+    /**
+     * Get favorite foods (persisted), sorted by name ascending (A-Z)
+     */
+    fun getFavoriteFoods(): List<FoodProduct> {
+        val json = sp.getString(FAVORITE_FOODS_KEY, "[]")
+        return try {
+            val jsonArray = org.json.JSONArray(json)
+            (0 until jsonArray.length()).mapNotNull { i ->
+                deserializeFoodProduct(jsonArray.getJSONObject(i))
+            }.sortedBy { it.name.lowercase() }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error loading favorite foods", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Search favorite foods
+     */
+    fun searchFavoriteFoods(query: String): List<FoodProduct> {
+        val allFoods = getFavoriteFoods()
+        if (query.isBlank()) return allFoods
+
+        val lowercaseQuery = query.trim().lowercase()
+        return allFoods.filter { food ->
+            food.name.lowercase().contains(lowercaseQuery) ||
+                    (food.brand?.lowercase()?.contains(lowercaseQuery) == true)
+        }
+    }
+    
+    /**
+     * Get custom foods (persisted), sorted by name ascending (A-Z)
+     */
+    fun getCustomFoods(): List<FoodProduct> {
+        val json = sp.getString(CUSTOM_FOODS_KEY, "[]")
+        return try {
+            val jsonArray = org.json.JSONArray(json)
+            (0 until jsonArray.length()).mapNotNull { i ->
+                deserializeFoodProduct(jsonArray.getJSONObject(i))
+            }.sortedBy { it.name.lowercase() }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error loading custom foods", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Search custom foods
+     */
+    fun searchCustomFoods(query: String): List<FoodProduct> {
+        val allFoods = getCustomFoods()
+        if (query.isBlank()) return allFoods
+
+        val lowercaseQuery = query.trim().lowercase()
+        return allFoods.filter { food ->
+            food.name.lowercase().contains(lowercaseQuery) ||
+                    (food.brand?.lowercase()?.contains(lowercaseQuery) == true)
+        }
+    }
+    
+    /**
+     * Save a custom food
+     */
+    fun saveCustomFood(food: FoodProduct) {
+        val customFoods = getCustomFoods().toMutableList()
+        val existingIndex = customFoods.indexOfFirst { it.barcode == food.barcode }
+        if (existingIndex >= 0) {
+            customFoods[existingIndex] = food
+        } else {
+            customFoods.add(0, food)
+        }
+        saveCustomFoods(customFoods)
+        rxBus.send(EventFavoritesChanged())
+        aapsLogger.info(LTag.MEALLOGGER, "Custom food saved: ${food.name}")
+    }
+    
+    /**
+     * Remove a custom food
+     */
+    fun removeCustomFood(barcode: String) {
+        val customFoods = getCustomFoods().toMutableList()
+        customFoods.removeAll { it.barcode == barcode }
+        saveCustomFoods(customFoods)
+        rxBus.send(EventFavoritesChanged())
+    }
+    
+    private fun saveCustomFoods(foods: List<FoodProduct>) {
+        val jsonArray = org.json.JSONArray()
+        foods.forEach { food ->
+            jsonArray.put(serializeFoodProduct(food))
+        }
+        sp.putString(CUSTOM_FOODS_KEY, jsonArray.toString())
+    }
+    
+    /**
+     * Check if a meal is favorited
+     */
+    fun isMealFavorited(mealId: String): Boolean {
+        return getFavoriteMeals().any { it.id == mealId }
+    }
+    
+    /**
+     * Check if a food is favorited
+     */
+    fun isFoodFavorited(barcode: String): Boolean {
+        return getFavoriteFoods().any { it.barcode == barcode }
+    }
+    
+    /**
+     * Toggle meal favorite status
+     */
+    fun toggleMealFavorite(mealEntry: MealEntry): Boolean {
+        val favorites = getFavoriteMeals().toMutableList()
+        val existing = favorites.find { it.id == mealEntry.id }
+        
+        return if (existing != null) {
+            favorites.remove(existing)
+            saveFavoriteMeals(favorites)
+            rxBus.send(EventFavoritesChanged())
+            false
+        } else {
+            favorites.add(0, mealEntry.copy(source = MealSource.FAVORITE))
+            saveFavoriteMeals(favorites)
+            rxBus.send(EventFavoritesChanged())
+            true
+        }
+    }
+    
+    /**
+     * Toggle food favorite status
+     */
+    fun toggleFoodFavorite(food: FoodProduct): Boolean {
+        val favorites = getFavoriteFoods().toMutableList()
+        val existing = favorites.find { it.barcode == food.barcode }
+        
+        return if (existing != null) {
+            favorites.remove(existing)
+            saveFavoriteFoods(favorites)
+            rxBus.send(EventFavoritesChanged())
+            false
+        } else {
+            favorites.add(0, food)
+            saveFavoriteFoods(favorites)
+            rxBus.send(EventFavoritesChanged())
+            true
+        }
+    }
+    
+    /**
+     * Add meal to favorites
+     */
+    fun addMealToFavorites(mealEntry: MealEntry) {
+        val favorites = getFavoriteMeals().toMutableList()
+        val index = favorites.indexOfFirst { it.id == mealEntry.id }
+        if (index >= 0) {
+            favorites[index] = mealEntry
+        } else {
+            favorites.add(0, mealEntry)
+        }
+        saveFavoriteMeals(favorites)
+        rxBus.send(EventFavoritesChanged())
+    }
+    
+    /**
+     * Add food to favorites
+     */
+    fun addFoodToFavorites(food: FoodProduct) {
+        val favorites = getFavoriteFoods().toMutableList()
+        if (!favorites.any { it.barcode == food.barcode }) {
+            favorites.add(0, food)
+            saveFavoriteFoods(favorites)
+            rxBus.send(EventFavoritesChanged())
+        }
+    }
+    
+    /**
+     * Remove meal from favorites
+     */
+    fun removeMealFromFavorites(mealId: String) {
+        val favorites = getFavoriteMeals().toMutableList()
+        favorites.removeAll { it.id == mealId }
+        saveFavoriteMeals(favorites)
+        rxBus.send(EventFavoritesChanged())
+    }
+    
+    /**
+     * Remove food from favorites
+     */
+    fun removeFoodFromFavorites(barcode: String) {
+        val favorites = getFavoriteFoods().toMutableList()
+        favorites.removeAll { it.barcode == barcode }
+        saveFavoriteFoods(favorites)
+        rxBus.send(EventFavoritesChanged())
+    }
+    
+    private fun saveFavoriteMeals(meals: List<MealEntry>) {
+        val jsonArray = org.json.JSONArray()
+        meals.forEach { meal ->
+            jsonArray.put(serializeMealEntry(meal, includeComponents = true))
+        }
+        sp.putString(FAVORITE_MEALS_KEY, jsonArray.toString())
+    }
+    
+    private fun saveFavoriteFoods(foods: List<FoodProduct>) {
+        val jsonArray = org.json.JSONArray()
+        foods.forEach { food ->
+            jsonArray.put(serializeFoodProduct(food))
+        }
+        sp.putString(FAVORITE_FOODS_KEY, jsonArray.toString())
+    }
+    
+    private fun serializeMealEntry(meal: MealEntry, includeComponents: Boolean = false): JSONObject {
+        return JSONObject().apply {
+            put("id", meal.id)
+            put("timestamp", meal.timestamp)
+            put("name", meal.name)
+            meal.barcode?.let { put("barcode", it) }
+            put("servingSize", meal.servingSize)
+            put("servingUnit", meal.servingUnit)
+            put("source", meal.source.name)
+            meal.notes?.let { put("notes", it) }
+            put("nutrition", serializeNutrition(meal.nutrition))
+
+            if (includeComponents) {
+                val components = meal.components
+                if (!components.isNullOrEmpty()) {
+                    val componentsArray = org.json.JSONArray()
+                    components.forEach { component ->
+                        componentsArray.put(serializeMealComponent(component))
+                    }
+                    put("components", componentsArray)
+                }
+            }
+            
+            // Serialize insulin entries
+            val insulinEntries = meal.insulinEntries
+            if (!insulinEntries.isNullOrEmpty()) {
+                val insulinArray = org.json.JSONArray()
+                insulinEntries.forEach { entry ->
+                    insulinArray.put(serializeInsulinEntry(entry))
+                }
+                put("insulinEntries", insulinArray)
+            }
+        }
+    }
+    
+    private fun serializeInsulinEntry(entry: InsulinEntry): JSONObject {
+        return JSONObject().apply {
+            put("id", entry.id)
+            put("insulinType", entry.insulinType)
+            put("units", entry.units)
+            put("timeOffsetMinutes", entry.timeOffsetMinutes)
+            put("timestamp", entry.timestamp)
+            put("isManualRecord", entry.isManualRecord)
+        }
+    }
+    
+    private fun deserializeInsulinEntry(json: JSONObject): InsulinEntry? {
+        return try {
+            InsulinEntry(
+                id = json.optString("id", java.util.UUID.randomUUID().toString()),
+                insulinType = json.getString("insulinType"),
+                units = json.getDouble("units"),
+                timeOffsetMinutes = json.optInt("timeOffsetMinutes", 0),
+                timestamp = json.optLong("timestamp", System.currentTimeMillis()),
+                isManualRecord = json.optBoolean("isManualRecord", true)
+            )
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error deserializing insulin entry", e)
+            null
+        }
+    }
+    
+    private fun deserializeMealEntry(json: JSONObject): MealEntry? {
+        return try {
+            val components: List<MealComponent>? = if (json.has("components")) {
+                val arr = json.getJSONArray("components")
+                (0 until arr.length()).mapNotNull { i ->
+                    deserializeMealComponent(arr.getJSONObject(i))
+                }
+            } else null
+            
+            val insulinEntries: List<InsulinEntry>? = if (json.has("insulinEntries")) {
+                val arr = json.getJSONArray("insulinEntries")
+                (0 until arr.length()).mapNotNull { i ->
+                    deserializeInsulinEntry(arr.getJSONObject(i))
+                }
+            } else null
+
+            MealEntry(
+                id = json.getString("id"),
+                timestamp = json.getLong("timestamp"),
+                name = json.getString("name"),
+                barcode = json.optStringOrNull("barcode"),
+                servingSize = json.optDouble("servingSize", 1.0),
+                servingUnit = json.optString("servingUnit", "serving"),
+                source = MealSource.valueOf(json.optString("source", "FAVORITE")),
+                notes = json.optStringOrNull("notes"),
+                nutrition = deserializeNutrition(json.getJSONObject("nutrition")),
+                components = components,
+                insulinEntries = insulinEntries
+            )
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error deserializing meal entry", e)
+            null
+        }
+    }
+
+    private fun JSONObject.optStringOrNull(key: String): String? {
+        if (!has(key) || isNull(key)) return null
+        return optString(key).takeIf { it.isNotBlank() }
+    }
+
+    private fun serializeMealComponent(component: MealComponent): JSONObject {
+        return JSONObject().apply {
+            put("name", component.name)
+            put("quantity", component.quantity)
+            put("quantityUnit", component.quantityUnit)
+            put("nutrition", serializeNutrition(component.nutrition))
+            component.foodProduct?.let { put("foodProduct", serializeFoodProduct(it)) }
+        }
+    }
+
+    private fun deserializeMealComponent(json: JSONObject): MealComponent? {
+        return try {
+            MealComponent(
+                foodProduct = if (json.has("foodProduct")) deserializeFoodProduct(json.getJSONObject("foodProduct")) else null,
+                mealEntry = null,
+                name = json.getString("name"),
+                quantity = json.optDouble("quantity", 1.0),
+                quantityUnit = json.optString("quantityUnit", "serving"),
+                nutrition = deserializeNutrition(json.getJSONObject("nutrition"))
+            )
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error deserializing meal component", e)
+            null
+        }
+    }
+    
+    private fun serializeFoodProduct(food: FoodProduct): JSONObject {
+        return JSONObject().apply {
+            put("barcode", food.barcode)
+            put("name", food.name)
+            food.brand?.let { put("brand", it) }
+            food.imageUrl?.let { put("imageUrl", it) }
+            food.servingSize?.let { put("servingSize", it) }
+            food.servingSizeGrams?.let { put("servingSizeGrams", it) }
+            put("nutrition", serializeNutrition(food.nutrition))
+            food.nutritionPer100g?.let { put("nutritionPer100g", serializeNutrition(it)) }
+            put("isNutritionPer100g", food.isNutritionPer100g)
+            food.ingredients?.let { put("ingredients", it) }
+            food.allergens?.let { put("allergens", it) }
+            food.nutriScore?.let { put("nutriScore", it) }
+        }
+    }
+    
+    private fun deserializeFoodProduct(json: JSONObject): FoodProduct? {
+        return try {
+            val servingSize = json.optStringOrNull("servingSize")
+            val storedServingSizeGrams = if (json.has("servingSizeGrams")) json.getDouble("servingSizeGrams") else null
+            val inferredServingSizeGrams = inferServingSizeGrams(servingSize)
+            val effectiveServingSizeGrams = when {
+                inferredServingSizeGrams != null && (storedServingSizeGrams == null || storedServingSizeGrams <= 0.0) -> inferredServingSizeGrams
+                inferredServingSizeGrams != null && storedServingSizeGrams != null && storedServingSizeGrams <= 1.0 && inferredServingSizeGrams >= 10.0 -> inferredServingSizeGrams
+                else -> storedServingSizeGrams
+            }
+
+            FoodProduct(
+                barcode = json.getString("barcode"),
+                name = json.getString("name"),
+                brand = json.optStringOrNull("brand"),
+                imageUrl = json.optStringOrNull("imageUrl"),
+                servingSize = servingSize,
+                servingSizeGrams = effectiveServingSizeGrams,
+                nutrition = deserializeNutrition(json.getJSONObject("nutrition")),
+                nutritionPer100g = if (json.has("nutritionPer100g")) deserializeNutrition(json.getJSONObject("nutritionPer100g")) else null,
+                isNutritionPer100g = json.optBoolean("isNutritionPer100g", false),
+                ingredients = json.optStringOrNull("ingredients"),
+                allergens = json.optStringOrNull("allergens"),
+                nutriScore = json.optStringOrNull("nutriScore")
+            )
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error deserializing food product", e)
+            null
+        }
+    }
+
+    private fun inferServingSizeGrams(servingSizeLabel: String?): Double? {
+        if (servingSizeLabel.isNullOrBlank()) return null
+
+        val withUnitRegex = """(\d+(?:\.\d+)?)\s*(g|ml|oz|cup|tbsp|tsp)\b""".toRegex(RegexOption.IGNORE_CASE)
+        val matches = withUnitRegex.findAll(servingSizeLabel).toList()
+
+        fun convert(value: Double, unitRaw: String): Double {
+            return when (unitRaw.lowercase()) {
+                "g", "ml" -> value
+                "oz" -> value * 28.35
+                "cup" -> value * 236.59
+                "tbsp" -> value * 14.79
+                "tsp" -> value * 4.93
+                else -> value
+            }
+        }
+
+        matches
+            .asReversed()
+            .firstOrNull { it.groupValues[2].equals("g", ignoreCase = true) || it.groupValues[2].equals("ml", ignoreCase = true) }
+            ?.let { match ->
+                val value = match.groupValues[1].toDoubleOrNull() ?: return null
+                return convert(value, match.groupValues[2])
+            }
+
+        matches
+            .asReversed()
+            .firstOrNull()
+            ?.let { match ->
+                val value = match.groupValues[1].toDoubleOrNull() ?: return null
+                return convert(value, match.groupValues[2])
+            }
+
+        return null
+    }
+    
+    private fun serializeNutrition(nutrition: NutritionData): JSONObject {
+        return JSONObject().apply {
+            put("calories", nutrition.calories)
+            put("carbohydrate", nutrition.carbohydrate)
+            put("protein", nutrition.protein)
+            put("totalFat", nutrition.totalFat)
+            nutrition.fiber?.let { put("fiber", it) }
+            nutrition.sugar?.let { put("sugar", it) }
+            nutrition.sugarAlcohols?.let { put("sugarAlcohols", it) }
+            nutrition.sodium?.let { put("sodium", it) }
+            nutrition.saturatedFat?.let { put("saturatedFat", it) }
+            nutrition.transFat?.let { put("transFat", it) }
+            nutrition.cholesterol?.let { put("cholesterol", it) }
+            nutrition.potassium?.let { put("potassium", it) }
+            nutrition.vitaminA?.let { put("vitaminA", it) }
+            nutrition.vitaminC?.let { put("vitaminC", it) }
+            nutrition.calcium?.let { put("calcium", it) }
+            nutrition.iron?.let { put("iron", it) }
+        }
+    }
+    
+    private fun deserializeNutrition(json: JSONObject): NutritionData {
+        return NutritionData(
+            calories = json.optDouble("calories", 0.0),
+            carbohydrate = json.optDouble("carbohydrate", 0.0),
+            protein = json.optDouble("protein", 0.0),
+            totalFat = json.optDouble("totalFat", 0.0),
+            fiber = if (json.has("fiber")) json.getDouble("fiber") else null,
+            sugar = if (json.has("sugar")) json.getDouble("sugar") else null,
+            sugarAlcohols = if (json.has("sugarAlcohols")) json.getDouble("sugarAlcohols") else null,
+            sodium = if (json.has("sodium")) json.getDouble("sodium") else null,
+            saturatedFat = if (json.has("saturatedFat")) json.getDouble("saturatedFat") else null,
+            transFat = if (json.has("transFat")) json.getDouble("transFat") else null,
+            cholesterol = if (json.has("cholesterol")) json.getDouble("cholesterol") else null,
+            potassium = if (json.has("potassium")) json.getDouble("potassium") else null,
+            vitaminA = if (json.has("vitaminA")) json.getDouble("vitaminA") else null,
+            vitaminC = if (json.has("vitaminC")) json.getDouble("vitaminC") else null,
+            calcium = if (json.has("calcium")) json.getDouble("calcium") else null,
+            iron = if (json.has("iron")) json.getDouble("iron") else null
+        )
+    }
+    
+    /**
+     * Retry pending uploads
+     */
+    fun retryPendingUploads() {
+        scope.launch {
+            val pending = pendingUploads.toList()
+            pendingUploads.clear()
+            
+            for (meal in pending) {
+                val success = uploadMealToNightscout(meal)
+                if (!success) {
+                    pendingUploads.add(meal)
+                } else {
+                    rxBus.send(EventMealUploadedToNightscout(meal.id, true))
+                }
+            }
+        }
+    }
+    
+    /**
+     * Get pending upload count
+     */
+    fun getPendingUploadCount(): Int = pendingUploads.size
+    
+    // ================== Recent Meals ==================
+    
+    /**
+     * Get recent meals (up to MAX_RECENT_MEALS), sorted by timestamp descending (newest first)
+     */
+    fun getRecentMeals(): List<MealEntry> {
+        val json = sp.getString(RECENT_MEALS_KEY, "[]")
+        return try {
+            val jsonArray = org.json.JSONArray(json)
+            (0 until jsonArray.length()).mapNotNull { i ->
+                deserializeMealEntry(jsonArray.getJSONObject(i))
+            }.sortedByDescending { it.timestamp }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Error loading recent meals", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Search recent meals
+     */
+    fun searchRecentMeals(query: String): List<MealEntry> {
+        val allMeals = getRecentMeals()
+        if (query.isBlank()) return allMeals
+
+        val lowercaseQuery = query.trim().lowercase()
+        return allMeals.filter { meal ->
+            meal.name.lowercase().contains(lowercaseQuery) ||
+                    (meal.notes?.lowercase()?.contains(lowercaseQuery) == true)
+        }
+    }
+    
+    /**
+     * Add meal to recent meals list (called after logging)
+     */
+    fun addToRecentMeals(mealEntry: MealEntry) {
+        val recentMeals = getRecentMeals().toMutableList()
+        
+        // Remove if already exists (will be re-added at top)
+        recentMeals.removeAll { it.id == mealEntry.id }
+        
+        // Add at the beginning
+        recentMeals.add(0, mealEntry)
+        
+        // Keep only MAX_RECENT_MEALS
+        val trimmed = recentMeals.take(MAX_RECENT_MEALS)
+        
+        saveRecentMeals(trimmed)
+        rxBus.send(EventRecentMealsUpdated(trimmed))
+    }
+    
+    /**
+     * Update an existing meal in recent meals
+     */
+    fun updateRecentMeal(mealEntry: MealEntry) {
+        val recentMeals = getRecentMeals().toMutableList()
+        val index = recentMeals.indexOfFirst { it.id == mealEntry.id }
+        if (index >= 0) {
+            recentMeals[index] = mealEntry
+            saveRecentMeals(recentMeals)
+            rxBus.send(EventRecentMealsUpdated(recentMeals))
+        }
+    }
+    
+    private fun saveRecentMeals(meals: List<MealEntry>) {
+        val jsonArray = org.json.JSONArray()
+        meals.forEach { meal ->
+            jsonArray.put(serializeMealEntry(meal, includeComponents = true))
+        }
+        sp.putString(RECENT_MEALS_KEY, jsonArray.toString())
+    }
+    
+    /**
+     * Update meal in Nightscout (for editing existing meals)
+     */
+    fun updateMeal(mealEntry: MealEntry, callback: ((Boolean, String?) -> Unit)? = null) {
+        scope.launch {
+            try {
+                // Update local storage
+                updateRecentMeal(mealEntry)
+                
+                // Update insulin boluses in the database (delete old ones and insert new)
+                updateInsulinBoluses(mealEntry)
+                
+                // Re-upload to Nightscout (will create a new entry with same ID, replacing old one)
+                val uploadSuccess = uploadMealToNightscout(mealEntry)
+                
+                withContext(Dispatchers.Main) {
+                    if (uploadSuccess) {
+                        rxBus.send(EventMealUpdated(mealEntry, true))
+                        rxBus.send(EventMealLoggerStatus("Meal updated successfully", true))
+                        callback?.invoke(true, null)
+                    } else {
+                        rxBus.send(EventMealUpdated(mealEntry, false, "Upload failed"))
+                        rxBus.send(EventMealLoggerStatus("Meal updated locally, sync pending", false))
+                        callback?.invoke(true, "Upload pending - will retry")
+                    }
+                }
+                
+                aapsLogger.info(LTag.MEALLOGGER, "Meal updated: ${mealEntry.name}")
+                
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.MEALLOGGER, "Error updating meal", e)
+                withContext(Dispatchers.Main) {
+                    rxBus.send(EventMealUpdated(mealEntry, false, e.message))
+                    rxBus.send(EventMealLoggerStatus("Error: ${e.message}", false))
+                    callback?.invoke(false, e.message)
+                }
+            }
+        }
+    }
+    
+    /**
+     * Get suggested insulin doses for a meal (used to prepopulate dialog)
+     * Returns (totalRegularDose, rapidDose, proteinRegular) - all 3 values needed for display
+     */
+    fun getSuggestedInsulinDoses(mealEntry: MealEntry): Triple<Double, Double, Double> {
+        val result = calculateInsulinDoseInternal(mealEntry)
+        // Returns (Option A / Total Regular dose, Rapid dose for Option B, Protein Regular for Option B)
+        return Triple(result.totalRegularDose, result.totalRapidDose, result.proteinRegular)
+    }
+    
+    /**
+     * Get full insulin dose calculation result including correction dose
+     * This provides all the information needed for detailed display
+     */
+    fun getFullInsulinDoseResult(mealEntry: MealEntry): InsulinDoseResult {
+        return calculateInsulinDoseInternal(mealEntry)
+    }
+    
+    /**
+     * Get the current blood glucose in display units (mg/dL or mmol/L depending on user preference)
+     */
+    fun getCurrentBgInDisplayUnits(): Double? {
+        // Try glucoseStatusProvider first
+        val glucoseStatus = glucoseStatusProvider.glucoseStatusData
+        if (glucoseStatus != null && glucoseStatus.glucose > 0) {
+            return profileUtil.fromMgdlToUnits(glucoseStatus.glucose)
+        }
+        // Fallback to lastBgData
+        val lastBg = lastBgData.lastBg()
+        if (lastBg != null && lastBg.recalculated > 0) {
+            return profileUtil.fromMgdlToUnits(lastBg.recalculated)
+        }
+        return null
+    }
+    
+    /**
+     * Check if the user is using mmol/L units
+     */
+    fun isUserUsingMmolL(): Boolean {
+        return profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MMOL
+    }
+}

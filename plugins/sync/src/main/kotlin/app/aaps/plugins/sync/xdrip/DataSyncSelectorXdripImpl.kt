@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.xdrip
 
+import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -154,8 +155,18 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementGlucoseValue(startId).blockingGet()?.let { gv ->
                 aapsLogger.info(LTag.XDRIP, "Loading GlucoseValue data Start: $startId ${gv.first} forID: ${gv.second.id} ")
-                if (!isOld(gv.first.timestamp))
-                    preparedEntries.add(DataSyncSelector.PairGlucoseValue(gv.first, gv.second.id))
+                // Skip prediction glucose values - do not send to Xdrip
+                when {
+                    gv.first.sourceSensor == SourceSensor.IOB_PREDICTION ||
+                    gv.first.sourceSensor == SourceSensor.COB_PREDICTION ||
+                    gv.first.sourceSensor == SourceSensor.A_COB_PREDICTION ||
+                    gv.first.sourceSensor == SourceSensor.UAM_PREDICTION ||
+                    gv.first.sourceSensor == SourceSensor.ZT_PREDICTION ->
+                        aapsLogger.info(LTag.XDRIP, "Ignoring prediction GlucoseValue. Source: ${gv.first.sourceSensor} ID: ${gv.second.id}")
+                    !isOld(gv.first.timestamp) -> {
+                        preparedEntries.add(DataSyncSelector.PairGlucoseValue(gv.first, gv.second.id))
+                    }
+                }
                 sendEntries(force = false, progress)
                 confirmLastGlucoseValueIdIfGreater(gv.second.id)
             } ?: break

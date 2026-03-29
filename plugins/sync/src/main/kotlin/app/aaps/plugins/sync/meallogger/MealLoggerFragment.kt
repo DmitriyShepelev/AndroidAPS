@@ -1,0 +1,2429 @@
+package app.aaps.plugins.sync.meallogger
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.interfaces.rx.AapsSchedulers
+import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.plugins.sync.R
+import app.aaps.plugins.sync.databinding.FragmentMealLoggerBinding
+import app.aaps.plugins.sync.meallogger.events.*
+import app.aaps.plugins.sync.meallogger.models.*
+import dagger.android.support.DaggerFragment
+import io.reactivex.rxjava3.disposables.CompositeDisposable
+import io.reactivex.rxjava3.kotlin.plusAssign
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
+
+/**
+ * Fragment for the Meal Logger plugin UI
+ */
+class MealLoggerFragment : DaggerFragment() {
+
+    @Inject lateinit var aapsLogger: AAPSLogger
+    @Inject lateinit var rh: ResourceHelper
+    @Inject lateinit var rxBus: RxBus
+    @Inject lateinit var aapsSchedulers: AapsSchedulers
+    @Inject lateinit var mealLoggerPlugin: MealLoggerPlugin
+    @Inject lateinit var sp: SP
+
+    private var _binding: FragmentMealLoggerBinding? = null
+    private val binding get() = _binding!!
+
+    private val disposable = CompositeDisposable()
+    
+    private var searchResultsAdapter: FoodSearchAdapter? = null
+    private var favoriteMealsAdapter: FavoriteMealsAdapter? = null
+    private var favoriteFoodsAdapter: FavoriteFoodsAdapter? = null
+    private var customFoodsAdapter: CustomFoodsAdapter? = null
+    private var mealComponentsAdapter: MealComponentsAdapter? = null
+    private var recentMealsAdapter: RecentMealsAdapter? = null
+    
+    private var editingComponentIndex: Int? = null
+    // ID of the favorite meal currently loaded/being edited, if any
+    private var currentMealId: String? = null
+
+    // Current food product being configured
+    private var currentProduct: FoodProduct? = null
+    
+    // Meal composition builder
+    private val mealComponents = mutableListOf<MealComponent>()
+
+    /**
+     * Calculate nutrition for a given quantity in grams.
+     * If nutritionPer100g is available, use it directly.
+     * Otherwise, derive from per-serving nutrition using servingSizeGrams.
+     */
+    private fun calculateNutritionForGrams(product: FoodProduct, grams: Double): NutritionData {
+        // If we have per-100g data, use it directly
+        if (product.nutritionPer100g != null) {
+            val factor = grams / 100.0
+            return scaleNutrition(product.nutritionPer100g, factor)
+        }
+        
+        // Try to get servingSizeGrams, or parse it from servingSize string
+        var servingSizeGrams = product.servingSizeGrams
+        if (servingSizeGrams == null || servingSizeGrams <= 0) {
+            servingSizeGrams = parseServingSizeGrams(product.servingSize)
+        }
+        
+        // If we have serving size in grams, calculate properly
+        if (servingSizeGrams != null && servingSizeGrams > 0) {
+            val factor = grams / servingSizeGrams
+            return scaleNutrition(product.nutrition, factor)
+        }
+        
+        // Fallback: if no serving size in grams, we can't properly convert.
+        // Return the per-serving nutrition unscaled to avoid wildly incorrect values.
+        // This is safer than multiplying by the gram input which causes huge errors.
+        aapsLogger.warn(LTag.MEALLOGGER, "Cannot calculate gram-based nutrition for ${product.name}: no nutritionPer100g or servingSizeGrams available. Returning per-serving nutrition.")
+        return product.nutrition
+    }
+    
+    /**
+     * Parse serving size string to extract grams.
+     * Handles formats like "139g", "1 cup (240g)", "Per serving (139g)", etc.
+     */
+    private fun parseServingSizeGrams(servingSize: String?): Double? {
+        if (servingSize.isNullOrBlank()) return null
+        
+        // Try to extract numeric value followed by 'g' (grams)
+        // Match patterns like "139g", "(139g)", "139 g", "(139 g)"
+        val regex = """(\d+(?:\.\d+)?)\s*g(?:\b|[^a-z])""".toRegex(RegexOption.IGNORE_CASE)
+        val match = regex.find(servingSize)
+        
+        return match?.groupValues?.get(1)?.toDoubleOrNull()
+    }
+
+    /**
+     * Scale nutrition data by a factor.
+     */
+    private fun scaleNutrition(nutrition: NutritionData, factor: Double): NutritionData {
+        return nutrition.copy(
+            calories = nutrition.calories * factor,
+            carbohydrate = nutrition.carbohydrate * factor,
+            protein = nutrition.protein * factor,
+            totalFat = nutrition.totalFat * factor,
+            fiber = (nutrition.fiber ?: 0.0) * factor,
+            sugar = (nutrition.sugar ?: 0.0) * factor,
+            sugarAlcohols = (nutrition.sugarAlcohols ?: 0.0) * factor,
+            sodium = (nutrition.sodium ?: 0.0) * factor,
+            saturatedFat = (nutrition.saturatedFat ?: 0.0) * factor,
+            transFat = (nutrition.transFat ?: 0.0) * factor
+        )
+    }
+
+    private val barcodeScannerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val barcode = result.data?.getStringExtra(BarcodeScannerActivity.EXTRA_BARCODE)
+            barcode?.let { lookupBarcode(it) }
+        }
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        _binding = FragmentMealLoggerBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        
+        setupUI()
+        setupAdapters()
+        setupClickListeners()
+        subscribeToEvents()
+        
+        updateFavorites()
+    }
+
+    private fun setupUI() {
+        binding.statusText.text = rh.gs(R.string.meal_logger_ready)
+        binding.servingSizeInput.setText("1.0")
+        binding.quantityUnitSpinner.setSelection(0) // "servings" by default
+        
+        // Hide/show AI suggestion button based on preference
+        val aiSuggestionsEnabled = sp.getBoolean("meal_logger_ai_suggestion_enabled", true)
+        binding.getAiSuggestionButton.visibility = if (aiSuggestionsEnabled) View.VISIBLE else View.GONE
+        
+        // Enable scrolling for AI dose suggestion TextView
+        binding.aiDoseSuggestion.setTextIsSelectable(true)
+        binding.aiDoseSuggestion.setOnTouchListener { v, event ->
+            v.parent.requestDisallowInterceptTouchEvent(true)
+            if ((event.action and android.view.MotionEvent.ACTION_MASK) == android.view.MotionEvent.ACTION_UP) {
+                v.parent.requestDisallowInterceptTouchEvent(false)
+            }
+            false
+        }
+        
+        setupSearchListeners()
+    }
+
+    private fun setupSearchListeners() {
+        // Favorite Meals Search
+        binding.favoriteMealsSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val query = s?.toString()?.trim() ?: ""
+                val results = mealLoggerPlugin.searchFavoriteMeals(query)
+                favoriteMealsAdapter?.submitList(results)
+            }
+        })
+        
+        // Favorite Foods Search
+        binding.favoriteFoodsSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val query = s?.toString()?.trim() ?: ""
+                val results = mealLoggerPlugin.searchFavoriteFoods(query)
+                favoriteFoodsAdapter?.submitList(results)
+            }
+        })
+        
+        // Custom Foods Search
+        binding.customFoodsSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val query = s?.toString()?.trim() ?: ""
+                val results = mealLoggerPlugin.searchCustomFoods(query)
+                customFoodsAdapter?.submitList(results)
+            }
+        })
+        
+        // Recent Meals Search
+        binding.recentMealsSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val query = s?.toString()?.trim() ?: ""
+                val results = mealLoggerPlugin.searchRecentMeals(query)
+                recentMealsAdapter?.submitList(results)
+            }
+        })
+    }
+
+    private fun setupAdapters() {
+        // Search results adapter
+        searchResultsAdapter = FoodSearchAdapter(
+            onItemClicked = { product -> onFoodProductSelected(product) },
+            onFavoriteClicked = { product -> toggleFoodFavorite(product) },
+            isFavorited = { barcode -> mealLoggerPlugin.isFoodFavorited(barcode) }
+        )
+        binding.searchResultsRecycler.apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = searchResultsAdapter
+        }
+        
+        // Favorite meals adapter
+        favoriteMealsAdapter = FavoriteMealsAdapter(
+            onMealClicked = { meal -> onFavoriteMealSelected(meal) },
+            onEditClicked = { meal -> onEditFavoriteMealSelected(meal) },
+            onRemoveClicked = { meal -> removeMealFromFavorites(meal) }
+        )
+        binding.favoriteMealsRecycler.apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = favoriteMealsAdapter
+        }
+        
+        // Favorite foods adapter
+        favoriteFoodsAdapter = FavoriteFoodsAdapter(
+            onFoodClicked = { food -> onFavoriteFoodSelected(food) },
+            onRemoveClicked = { food -> removeFoodFromFavorites(food) }
+        )
+        binding.favoriteFoodsRecycler.apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = favoriteFoodsAdapter
+        }
+        
+        // Custom foods adapter
+        customFoodsAdapter = CustomFoodsAdapter(
+            onFoodClicked = { food -> onCustomFoodSelected(food) },
+            onEditClicked = { food -> showEditCustomFoodDialog(food) },
+            onRemoveClicked = { food -> removeCustomFood(food) }
+        )
+        binding.customFoodsRecycler.apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = customFoodsAdapter
+        }
+
+        // Meal components adapter
+        mealComponentsAdapter = MealComponentsAdapter(
+            onItemClicked = { index, component ->
+                onMealComponentSelected(index, component)
+            },
+            onRemoveClicked = { index, component ->
+                removeMealComponent(index, component)
+            }
+        )
+        binding.mealComponentsRecycler.apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = mealComponentsAdapter
+        }
+        
+        // Recent meals adapter
+        recentMealsAdapter = RecentMealsAdapter(
+            onMealClicked = { meal -> onRecentMealSelected(meal) },
+            onEditClicked = { meal -> onEditRecentMeal(meal) }
+        )
+        binding.recentMealsRecycler.apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = recentMealsAdapter
+        }
+    }
+
+    private fun setupClickListeners() {
+        // Scan barcode button
+        binding.scanBarcodeButton.setOnClickListener {
+            val intent = Intent(requireContext(), BarcodeScannerActivity::class.java)
+            barcodeScannerLauncher.launch(intent)
+        }
+        
+        // Create custom food button
+        binding.createCustomFoodButton.setOnClickListener {
+            showCreateCustomFoodDialog()
+        }
+        
+        // Quick glucose button - logs 4g Lift glucose tablet
+        binding.quickGlucoseButton.setOnClickListener {
+            logQuickGlucoseTablet()
+        }
+        
+        // Search button
+        binding.searchButton.setOnClickListener {
+            val query = binding.searchInput.text.toString().trim()
+            if (query.isNotEmpty()) {
+                searchFood(query)
+            } else {
+                Toast.makeText(context, R.string.meal_logger_enter_search_query, Toast.LENGTH_SHORT).show()
+            }
+        }
+        
+        // Quantity input listener - update nutrition display when quantity changes
+        binding.servingSizeInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                updateNutritionDisplay()
+            }
+        })
+        
+        // Unit spinner listener - update nutrition display when unit changes
+        binding.quantityUnitSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                updateNutritionDisplay()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        
+        // Add to meal button
+        binding.addToMealButton.setOnClickListener {
+            addCurrentToMeal()
+        }
+        
+        // Log food button (for single food items in food details section)
+        binding.logFoodButton.setOnClickListener {
+            logCurrentFood()
+        }
+        
+        // Log meal button (for composed meals in meal composition section)
+        binding.logMealButton.setOnClickListener {
+            logCurrentMeal()
+        }
+        
+        // Clear meal button
+        binding.clearMealButton.setOnClickListener {
+            clearCurrentMeal()
+        }
+        
+        // Build meal button (compose multiple items)
+        binding.buildMealButton.setOnClickListener {
+            saveCurrentMealToFavorites()
+        }
+        
+        // Get AI Suggestion button (preview without logging)
+        binding.getAiSuggestionButton.setOnClickListener {
+            getAISuggestionPreview()
+        }
+        
+        // Favorite button in food details
+        binding.foodDetailFavoriteButton.setOnClickListener {
+            currentProduct?.let { product ->
+                toggleFoodFavorite(product)
+            }
+        }
+        
+        // Dose section click handlers - show calculation breakdown
+        binding.foodDoseSection.setOnClickListener {
+            currentProduct?.let { product ->
+                showDoseCalculationDialog(product = product)
+            }
+        }
+        
+        binding.mealDoseSection.setOnClickListener {
+            if (mealComponents.isNotEmpty()) {
+                showDoseCalculationDialog(isMeal = true)
+            }
+        }
+    }
+
+    private fun showDateTimePicker(initialTime: Long, onTimeSelected: (Long) -> Unit) {
+        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = initialTime
+        val currentYear = calendar.get(Calendar.YEAR)
+        val currentMonth = calendar.get(Calendar.MONTH)
+        val currentDay = calendar.get(Calendar.DAY_OF_MONTH)
+        val currentHour = calendar.get(Calendar.HOUR_OF_DAY)
+        val currentMinute = calendar.get(Calendar.MINUTE)
+        
+        DatePickerDialog(requireContext(), { _, year, month, day ->
+            calendar.set(Calendar.YEAR, year)
+            calendar.set(Calendar.MONTH, month)
+            calendar.set(Calendar.DAY_OF_MONTH, day)
+            
+            TimePickerDialog(requireContext(), { _, hour, minute ->
+                calendar.set(Calendar.HOUR_OF_DAY, hour)
+                calendar.set(Calendar.MINUTE, minute)
+                
+                onTimeSelected(calendar.timeInMillis)
+                
+            }, currentHour, currentMinute, false).show()
+            
+        }, currentYear, currentMonth, currentDay).show()
+    }
+    
+    private fun subscribeToEvents() {
+        disposable += rxBus
+            .toObservable(EventFoodProductFound::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                onFoodProductFound(event.product)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling food product found", it) })
+        
+        disposable += rxBus
+            .toObservable(EventBarcodeScanFailed::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                showError(event.error)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling barcode scan failed", it) })
+        
+        disposable += rxBus
+            .toObservable(EventFoodSearchResults::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                onSearchResults(event.results)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling search results", it) })
+        
+        disposable += rxBus
+            .toObservable(EventMealLogged::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                onMealLogged(event.mealEntry, event.insulinDose)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling meal logged", it) })
+        
+        disposable += rxBus
+            .toObservable(EventMealLoggerStatus::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                binding.statusText.text = event.status
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling status update", it) })
+        
+        disposable += rxBus
+            .toObservable(EventInsulinDoseCalculated::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                showInsulinDoseResult(event.result)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling dose calculation", it) })
+        
+        // Subscribe to AI dose suggestions from the backend
+        disposable += rxBus
+            .toObservable(EventDiabetesCopilotMealDose::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                onAIDoseSuggestionReceived(event)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling AI dose suggestion", it) })
+        
+        // Subscribe to favorites changes
+        disposable += rxBus
+            .toObservable(EventFavoritesChanged::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({
+                updateFavorites()
+                searchResultsAdapter?.notifyDataSetChanged()
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling favorites changed", it) })
+        
+        // Subscribe to recent meals updates
+        disposable += rxBus
+            .toObservable(EventRecentMealsUpdated::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ event ->
+                updateRecentMealsDisplay(event.recentMeals)
+            }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling recent meals update", it) })
+    }
+    
+    /**
+     * Handle AI dose suggestion received from backend
+     */
+    private fun onAIDoseSuggestionReceived(event: EventDiabetesCopilotMealDose) {
+        binding.aiDoseSection.visibility = View.VISIBLE
+        binding.aiDoseProgress.visibility = View.GONE
+        
+        if (event.success && event.suggestion.isNotEmpty()) {
+            binding.aiDoseSuggestion.text = event.suggestion
+            binding.aiDoseSuggestion.visibility = View.VISIBLE
+            binding.aiDoseError.visibility = View.GONE
+        } else {
+            val errorMessage = event.error ?: rh.gs(R.string.meal_logger_ai_dose_error, "Unknown error")
+            binding.aiDoseError.text = rh.gs(R.string.meal_logger_ai_dose_error, errorMessage)
+            binding.aiDoseError.visibility = View.VISIBLE
+            binding.aiDoseSuggestion.visibility = View.GONE
+        }
+    }
+    
+    /**
+     * Show loading state for AI dose suggestion
+     */
+    private fun showAIDoseLoading() {
+        binding.aiDoseSection.visibility = View.VISIBLE
+        binding.aiDoseProgress.visibility = View.VISIBLE
+        binding.aiDoseSuggestion.text = rh.gs(R.string.meal_logger_ai_dose_loading)
+        binding.aiDoseSuggestion.visibility = View.VISIBLE
+        binding.aiDoseError.visibility = View.GONE
+    }
+
+    private fun searchFood(query: String) {
+        binding.statusText.text = rh.gs(R.string.meal_logger_searching)
+        binding.searchProgressBar.visibility = View.VISIBLE
+        
+        mealLoggerPlugin.searchFood(query) { result ->
+            binding.searchProgressBar.visibility = View.GONE
+            result.onFailure { error ->
+                showError(error.message ?: "Search failed")
+            }
+        }
+    }
+
+    private fun lookupBarcode(barcode: String) {
+        binding.statusText.text = rh.gs(R.string.meal_logger_looking_up_barcode)
+        binding.searchProgressBar.visibility = View.VISIBLE
+        
+        mealLoggerPlugin.lookupBarcode(barcode) { result ->
+            binding.searchProgressBar.visibility = View.GONE
+            result.onFailure { error ->
+                showError(error.message ?: "Barcode lookup failed")
+            }
+        }
+    }
+
+    private fun onFoodProductFound(product: FoodProduct) {
+        cancelEditMode()
+        currentProduct = product
+        displayFoodProduct(product)
+        binding.statusText.text = rh.gs(R.string.meal_logger_product_found)
+    }
+
+    private fun onSearchResults(results: List<FoodProduct>) {
+        searchResultsAdapter?.submitList(results)
+        binding.statusText.text = if (results.isEmpty()) {
+            rh.gs(R.string.meal_logger_no_results)
+        } else {
+            rh.gs(R.string.meal_logger_found_results, results.size)
+        }
+        
+        // Show search results section
+        binding.searchResultsSection.visibility = View.VISIBLE
+    }
+
+    private fun onFoodProductSelected(product: FoodProduct) {
+        cancelEditMode()
+        currentProduct = product
+        displayFoodProduct(product)
+        binding.searchResultsSection.visibility = View.GONE
+    }
+
+    private fun displayFoodProduct(product: FoodProduct) {
+        binding.apply {
+            foodDetailsSection.visibility = View.VISIBLE
+            
+            foodNameText.text = product.name
+            foodBrandText.text = product.brand ?: ""
+            foodBrandText.visibility = if (product.brand != null) View.VISIBLE else View.GONE
+            
+            // Update favorite button state
+            val isFav = mealLoggerPlugin.isFoodFavorited(product.barcode)
+            foodDetailFavoriteButton.setImageResource(
+                if (isFav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline
+            )
+            
+            // Serving info - show what the base serving is
+            val baseInfo = if (product.servingSize != null) {
+                rh.gs(R.string.meal_logger_per_serving, product.servingSize)
+            } else {
+                rh.gs(R.string.meal_logger_per_100g)
+            }
+            servingInfoText.text = baseInfo
+            
+            // Update scaled nutrition display
+            updateNutritionDisplay(product)
+        }
+    }
+    
+    /**
+     * Updates the nutrition display based on current quantity and unit selection
+     */
+    private fun updateNutritionDisplay(product: FoodProduct? = currentProduct) {
+        product ?: return
+        
+        val servingSize = binding.servingSizeInput.text.toString().toDoubleOrNull() ?: 1.0
+        val unitSelection = binding.quantityUnitSpinner.selectedItemPosition
+        
+        // Calculate scaled nutrition
+        val nutrition = when (unitSelection) {
+            1 -> calculateNutritionForGrams(product, servingSize) // grams
+            2 -> calculateNutritionForGrams(product, servingSize * 28.3495) // oz
+            else -> scaleNutrition(product.nutrition, servingSize) // servings
+        }
+        
+        binding.apply {
+            caloriesText.text = rh.gs(R.string.meal_logger_calories_format, nutrition.calories)
+            
+            // Show carbs with net carbs below it
+            val netCarbs = nutrition.getNetCarbs()
+            carbsText.text = rh.gs(R.string.meal_logger_carbs_format, nutrition.carbohydrate)
+            
+            proteinText.text = rh.gs(R.string.meal_logger_protein_format, nutrition.protein)
+            fatText.text = rh.gs(R.string.meal_logger_fat_format, nutrition.totalFat)
+            
+            // Net carbs for dosing - always show when food is selected (prominent display)
+            netCarbsText.text = rh.gs(R.string.meal_logger_net_carbs_format, netCarbs)
+            netCarbsText.visibility = View.VISIBLE
+            
+            // Show detailed nutrition if available
+            nutrition.fiber?.let {
+                fiberText.text = rh.gs(R.string.meal_logger_fiber_format, it)
+                fiberText.visibility = View.VISIBLE
+            } ?: run { fiberText.visibility = View.GONE }
+            
+            nutrition.sugar?.let {
+                sugarText.text = rh.gs(R.string.meal_logger_sugar_format, it)
+                sugarText.visibility = View.VISIBLE
+            } ?: run { sugarText.visibility = View.GONE }
+        }
+        
+        // Update inline dose suggestion for the food item
+        updateInlineFoodDose(product, nutrition)
+    }
+    
+    /**
+     * Update the inline dose suggestion displayed in the food details section
+     */
+    private fun updateInlineFoodDose(product: FoodProduct, nutrition: NutritionData) {
+        val mealEntry = MealEntry(
+            name = product.name,
+            servingSize = 1.0,
+            nutrition = nutrition,
+            source = MealSource.MANUAL
+        )
+        
+        val doseResult = mealLoggerPlugin.getFullInsulinDoseResult(mealEntry)
+        
+        binding.foodDoseSection.visibility = View.VISIBLE
+        binding.foodDoseOptionA.text = rh.gs(R.string.meal_logger_dose_option_a, doseResult.totalRegularDose)
+        binding.foodDoseOptionB.text = rh.gs(R.string.meal_logger_dose_option_b, doseResult.totalRapidDose, doseResult.proteinRegular)
+        
+        // Show correction dose info if available
+        if (doseResult.hasCorrectionData()) {
+            val correctionDose = doseResult.correctionDose!!
+            val currentBgMgdl = doseResult.currentBgMgdl!!
+            val targetBgMgdl = doseResult.targetBgMgdl!!
+            val isfMgdl = doseResult.isfMgdl!!
+            
+            binding.foodDoseCorrection.visibility = View.VISIBLE
+            binding.foodDoseCorrection.text = rh.gs(R.string.meal_logger_correction_dose, correctionDose)
+            
+            // Set color based on correction direction
+            val typedValue = android.util.TypedValue()
+            when {
+                correctionDose > 0.5 -> {
+                    context?.theme?.resolveAttribute(com.google.android.material.R.attr.colorError, typedValue, true)
+                    binding.foodDoseCorrection.setTextColor(typedValue.data)
+                }
+                correctionDose < -0.5 -> {
+                    context?.theme?.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true)
+                    binding.foodDoseCorrection.setTextColor(typedValue.data)
+                }
+                else -> {
+                    binding.foodDoseCorrection.setTextColor(android.graphics.Color.GRAY)
+                }
+            }
+            
+            // Show BG info
+            binding.foodDoseBgInfo.visibility = View.VISIBLE
+            binding.foodDoseBgInfo.text = if (mealLoggerPlugin.isUserUsingMmolL()) {
+                val currentBgMmol = currentBgMgdl / 18.0
+                val targetBgMmol = targetBgMgdl / 18.0
+                val isfMmol = isfMgdl / 18.0
+                rh.gs(R.string.meal_logger_correction_info_mmol, currentBgMmol, targetBgMmol, isfMmol)
+            } else {
+                rh.gs(R.string.meal_logger_correction_info, currentBgMgdl, targetBgMgdl, isfMgdl)
+            }
+        } else {
+            binding.foodDoseCorrection.visibility = View.GONE
+            binding.foodDoseBgInfo.visibility = View.GONE
+        }
+    }
+
+    private fun addCurrentToMeal() {
+        val product = currentProduct ?: run {
+            Toast.makeText(context, R.string.meal_logger_select_food_first, Toast.LENGTH_SHORT).show()
+            return
+        }
+        
+        val servingSize = binding.servingSizeInput.text.toString().toDoubleOrNull() ?: 1.0
+        val unitSelection = binding.quantityUnitSpinner.selectedItemPosition
+        val quantityUnit = when (unitSelection) {
+            1 -> "g"
+            2 -> "oz"
+            else -> "serving"
+        }
+        
+        // Calculate the final nutrition for this component (already scaled)
+        // MealComponent stores the TOTAL nutrition for the quantity, not per-unit
+        // So we calculate once here and set quantity=1 to avoid double multiplication
+        val nutrition = when (unitSelection) {
+            1 -> calculateNutritionForGrams(product, servingSize) // grams
+            2 -> calculateNutritionForGrams(product, servingSize * 28.3495) // oz
+            else -> scaleNutrition(product.nutrition, servingSize) // servings
+        }
+        
+        // Store component with quantity=1.0 since nutrition is already fully calculated
+        val component = MealComponent(
+            foodProduct = product,
+            name = product.name,
+            quantity = 1.0,  // Nutrition is already scaled, use 1.0 to avoid double multiplication in getTotalNutrition()
+            quantityUnit = "${servingSize} ${quantityUnit}",  // Store display string for the original quantity
+            nutrition = nutrition
+        )
+        
+        if (editingComponentIndex != null && editingComponentIndex!! >= 0 && editingComponentIndex!! < mealComponents.size) {
+            mealComponents[editingComponentIndex!!] = component
+            editingComponentIndex = null
+            binding.addToMealButton.text = rh.gs(R.string.meal_logger_add_to_meal)
+            Toast.makeText(context, "Item updated", Toast.LENGTH_SHORT).show()
+        } else {
+            mealComponents.add(component)
+            Toast.makeText(context, rh.gs(R.string.meal_logger_added_to_meal, product.name), Toast.LENGTH_SHORT).show()
+        }
+
+        updateMealCompositionDisplay()
+    }
+
+    private fun updateMealCompositionDisplay() {
+        if (mealComponents.isEmpty()) {
+            binding.mealCompositionSection.visibility = View.GONE
+            binding.mealDoseSection.visibility = View.GONE
+            return
+        }
+        
+        binding.mealCompositionSection.visibility = View.VISIBLE
+        
+        // Calculate totals
+        var totalCalories = 0.0
+        var totalCarbs = 0.0
+        var totalProtein = 0.0
+        var totalFat = 0.0
+        var totalFiber = 0.0
+        
+        mealComponents.forEach { component ->
+            val componentNutrition = component.getTotalNutrition()
+            totalCalories += componentNutrition.calories
+            totalCarbs += componentNutrition.carbohydrate
+            totalProtein += componentNutrition.protein
+            totalFat += componentNutrition.totalFat
+            totalFiber += componentNutrition.fiber ?: 0.0
+        }
+        
+        mealComponentsAdapter?.submitList(mealComponents.toList())
+        binding.mealTotalCalories.text = rh.gs(R.string.meal_logger_total_calories, totalCalories)
+        binding.mealTotalCarbs.text = rh.gs(R.string.meal_logger_total_carbs, totalCarbs)
+        
+        // Net carbs - display between carbs and protein
+        val netCarbs = totalCarbs - totalFiber
+        binding.mealTotalNetCarbs.text = rh.gs(R.string.meal_logger_total_net_carbs, netCarbs)
+        binding.mealTotalNetCarbs.visibility = View.VISIBLE
+        aapsLogger.debug(LTag.MEALLOGGER, "Setting net carbs: $netCarbs, text: ${binding.mealTotalNetCarbs.text}")
+        
+        binding.mealTotalProtein.text = rh.gs(R.string.meal_logger_total_protein, totalProtein)
+        binding.mealTotalFat.text = rh.gs(R.string.meal_logger_total_fat, totalFat)
+        
+        // Update inline dose suggestion for the composed meal
+        updateInlineMealDose(totalCarbs, totalProtein, totalFiber)
+    }
+    
+    /**
+     * Update the inline dose suggestion displayed in the meal composition section
+     */
+    private fun updateInlineMealDose(totalCarbs: Double, totalProtein: Double, totalFiber: Double) {
+        val nutrition = NutritionData(
+            calories = 0.0,
+            carbohydrate = totalCarbs,
+            protein = totalProtein,
+            totalFat = 0.0,
+            fiber = totalFiber
+        )
+        
+        val mealEntry = MealEntry(
+            name = "Composed Meal",
+            servingSize = 1.0,
+            nutrition = nutrition,
+            source = MealSource.MANUAL
+        )
+        
+        val doseResult = mealLoggerPlugin.getFullInsulinDoseResult(mealEntry)
+        
+        binding.mealDoseSection.visibility = View.VISIBLE
+        binding.mealDoseOptionA.text = rh.gs(R.string.meal_logger_dose_option_a, doseResult.totalRegularDose)
+        binding.mealDoseOptionB.text = rh.gs(R.string.meal_logger_dose_option_b, doseResult.totalRapidDose, doseResult.proteinRegular)
+        
+        // Show correction dose info if available
+        if (doseResult.hasCorrectionData()) {
+            val correctionDose = doseResult.correctionDose!!
+            val currentBgMgdl = doseResult.currentBgMgdl!!
+            val targetBgMgdl = doseResult.targetBgMgdl!!
+            val isfMgdl = doseResult.isfMgdl!!
+            
+            binding.mealDoseCorrection.visibility = View.VISIBLE
+            binding.mealDoseCorrection.text = rh.gs(R.string.meal_logger_correction_dose, correctionDose)
+            
+            // Set color based on correction direction
+            val typedValue = android.util.TypedValue()
+            when {
+                correctionDose > 0.5 -> {
+                    context?.theme?.resolveAttribute(com.google.android.material.R.attr.colorError, typedValue, true)
+                    binding.mealDoseCorrection.setTextColor(typedValue.data)
+                }
+                correctionDose < -0.5 -> {
+                    context?.theme?.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true)
+                    binding.mealDoseCorrection.setTextColor(typedValue.data)
+                }
+                else -> {
+                    binding.mealDoseCorrection.setTextColor(android.graphics.Color.GRAY)
+                }
+            }
+            
+            // Show BG info
+            binding.mealDoseBgInfo.visibility = View.VISIBLE
+            binding.mealDoseBgInfo.text = if (mealLoggerPlugin.isUserUsingMmolL()) {
+                val currentBgMmol = currentBgMgdl / 18.0
+                val targetBgMmol = targetBgMgdl / 18.0
+                val isfMmol = isfMgdl / 18.0
+                rh.gs(R.string.meal_logger_correction_info_mmol, currentBgMmol, targetBgMmol, isfMmol)
+            } else {
+                rh.gs(R.string.meal_logger_correction_info, currentBgMgdl, targetBgMgdl, isfMgdl)
+            }
+        } else {
+            binding.mealDoseCorrection.visibility = View.GONE
+            binding.mealDoseBgInfo.visibility = View.GONE
+        }
+    }
+    
+    private fun cancelEditMode() {
+        if (editingComponentIndex != null) {
+            editingComponentIndex = null
+            binding.addToMealButton.text = rh.gs(R.string.meal_logger_add_to_meal)
+        }
+    }
+
+    private fun onMealComponentSelected(index: Int, component: MealComponent) {
+        component.foodProduct?.let { product ->
+            editingComponentIndex = index
+            currentProduct = product
+            displayFoodProduct(product)
+            
+            // Try to parse quantity and unit from quantityUnit string
+            val parts = component.quantityUnit.split(" ")
+            if (parts.isNotEmpty()) {
+                val value = parts[0].toDoubleOrNull()
+                if (value != null) {
+                    binding.servingSizeInput.setText(value.toString())
+                    // Try to match unit
+                    val unitPart = if (parts.size > 1) parts[1] else ""
+                    val selection = when {
+                        unitPart.equals("g", ignoreCase = true) -> 1
+                        unitPart.equals("oz", ignoreCase = true) -> 2
+                        else -> 0
+                    }
+                    binding.quantityUnitSpinner.setSelection(selection)
+                }
+            }
+            
+            binding.addToMealButton.text = rh.gs(R.string.meal_logger_update_meal_item)
+            Toast.makeText(context, "Editing ${component.name}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun removeMealComponent(index: Int, component: MealComponent) {
+        if (index >= 0 && index < mealComponents.size) {
+            // If we're currently editing this component, cancel edit mode
+            if (editingComponentIndex == index) {
+                cancelEditMode()
+            } else if (editingComponentIndex != null && editingComponentIndex!! > index) {
+                // Adjust editing index if we removed an item before it
+                editingComponentIndex = editingComponentIndex!! - 1
+            }
+            
+            mealComponents.removeAt(index)
+            updateMealCompositionDisplay()
+            Toast.makeText(context, rh.gs(R.string.meal_logger_component_removed, component.name), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * Log a single food item (from the food details section)
+     */
+    private fun logCurrentFood() {
+        val product = currentProduct ?: run {
+            Toast.makeText(context, R.string.meal_logger_no_food_selected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        
+        val mealTimestamp = System.currentTimeMillis()
+        val servingSize = binding.servingSizeInput.text.toString().toDoubleOrNull() ?: 1.0
+        val unitSelection = binding.quantityUnitSpinner.selectedItemPosition
+        
+        // Calculate the final nutrition for this meal (already scaled)
+        val scaledNutrition = when (unitSelection) {
+            1 -> calculateNutritionForGrams(product, servingSize) // grams
+            2 -> calculateNutritionForGrams(product, servingSize * 28.3495) // oz
+            else -> scaleNutrition(product.nutrition, servingSize) // servings
+        }
+        
+        val mealEntry = MealEntry(
+            name = product.name,
+            barcode = product.barcode,
+            servingSize = 1.0,  // Nutrition is already scaled, use 1.0 to avoid double multiplication
+            servingUnit = "${servingSize} ${binding.quantityUnitSpinner.selectedItem}",
+            nutrition = scaledNutrition,
+            source = if (product.barcode.isNotEmpty()) MealSource.BARCODE_SCAN else MealSource.SEARCH,
+            notes = binding.notesInput.text.toString().ifEmpty { null },
+            timestamp = mealTimestamp
+        )
+        
+        showLogConfirmationDialog(mealEntry)
+    }
+
+    /**
+     * Log a composed meal (from the meal composition section)
+     */
+    private fun logCurrentMeal() {
+        if (mealComponents.isEmpty()) {
+            Toast.makeText(context, R.string.meal_logger_no_components, Toast.LENGTH_SHORT).show()
+            return
+        }
+        
+        val mealTimestamp = System.currentTimeMillis()
+        
+        // Create composed meal
+        val composition = MealComposition(
+            name = binding.mealNameInput.text.toString().ifEmpty { 
+                rh.gs(R.string.meal_logger_composed_meal) 
+            },
+            components = mealComponents.toList(),
+            timestamp = mealTimestamp
+        )
+        val mealEntry = composition.toMealEntry().copy(timestamp = mealTimestamp)
+        
+        showLogConfirmationDialog(mealEntry)
+    }
+
+    private fun showLogConfirmationDialog(mealEntry: MealEntry, isEditing: Boolean = false) {
+        // Get full insulin dose result including correction
+        val doseResult = mealLoggerPlugin.getFullInsulinDoseResult(mealEntry)
+        val suggestedRegular = doseResult.totalRegularDose
+        val suggestedRapid = doseResult.totalRapidDose
+        val suggestedProteinRegular = doseResult.proteinRegular
+        
+        // Create custom view for dialog
+        val scrollView = android.widget.ScrollView(context).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        
+        val layout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(50, 40, 50, 10)
+        }
+        scrollView.addView(layout)
+        
+        // Time selection row
+        val timeLabel = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_time_label)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            textSize = 16f
+        }
+        
+        val timeValue = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_time_now)
+            textSize = 16f
+            setPadding(0, 20, 0, 20)
+            val typedValue = android.util.TypedValue()
+            context.theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true)
+            setTextColor(typedValue.data)
+        }
+        
+        layout.addView(timeLabel)
+        layout.addView(timeValue)
+        
+        var selectedTime = mealEntry.timestamp
+        
+        // Update time display helper
+        fun updateDialogTimeDisplay() {
+            val isNow = Math.abs(selectedTime - System.currentTimeMillis()) < 60000 // Within a minute
+            if (isNow) {
+                timeValue.text = rh.gs(R.string.meal_logger_time_now)
+            } else {
+                timeValue.text = SimpleDateFormat("yyyy-MM-dd h:mm a", Locale.getDefault()).format(Date(selectedTime))
+            }
+        }
+        
+        timeValue.setOnClickListener {
+            showDateTimePicker(selectedTime) { newTime ->
+                selectedTime = newTime
+                updateDialogTimeDisplay()
+            }
+        }
+
+        // AI Context Field
+        var aiContextInput: android.widget.EditText? = null
+        if (!isEditing && sp.getBoolean("meal_logger_ai_suggestion_enabled", true)) {
+            val aiContextLabel = android.widget.TextView(context).apply {
+                text = "Additional context for AI (optional)"
+                textSize = 12f
+                setPadding(0, 20, 0, 5)
+            }
+            layout.addView(aiContextLabel)
+
+            aiContextInput = android.widget.EditText(context).apply {
+                hint = "e.g., higher fat content, pre-exercise..."
+                textSize = 14f
+            }
+            layout.addView(aiContextInput)
+        }
+        
+        // Divider
+        layout.addView(android.view.View(context).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 2
+            ).apply { setMargins(0, 30, 0, 30) }
+            setBackgroundColor(android.graphics.Color.LTGRAY)
+        })
+        
+        // ===== ESTIMATED DOSE SECTION =====
+        // Wrap in a clickable container for "tap for details"
+        val doseContainer = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            isClickable = true
+            isFocusable = true
+            val outValue = android.util.TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
+            setBackgroundResource(outValue.resourceId)
+        }
+        
+        val insulinSectionTitle = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_suggested_dose)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            textSize = 12f
+        }
+        doseContainer.addView(insulinSectionTitle)
+        
+        // Show both dose options (matching the inline estimated dose section style)
+        val optionALabel = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_dose_option_a, suggestedRegular)
+            textSize = 12f
+            setPadding(0, 8, 0, 4)
+            val typedValue = android.util.TypedValue()
+            context.theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true)
+            setTextColor(typedValue.data)
+        }
+        doseContainer.addView(optionALabel)
+        
+        val optionBLabel = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_dose_option_b, suggestedRapid, suggestedProteinRegular)
+            textSize = 12f
+            setPadding(0, 0, 0, 12)
+            val typedValue = android.util.TypedValue()
+            context.theme.resolveAttribute(com.google.android.material.R.attr.colorSecondary, typedValue, true)
+            setTextColor(typedValue.data)
+        }
+        doseContainer.addView(optionBLabel)
+        
+        // Add click handler to show dose calculation breakdown
+        doseContainer.setOnClickListener {
+            showDoseCalculationDialog(isMeal = mealComponents.isNotEmpty())
+        }
+        
+        layout.addView(doseContainer)
+        
+        // ===== CORRECTION DOSE SECTION =====
+        var includeCorrectionCheckbox: android.widget.CheckBox? = null
+        var correctionDoseValue = 0.0
+        
+        if (doseResult.hasCorrectionData()) {
+            correctionDoseValue = doseResult.correctionDose ?: 0.0
+            val currentBgMgdl = doseResult.currentBgMgdl!!
+            val targetBgMgdl = doseResult.targetBgMgdl!!
+            val isfMgdl = doseResult.isfMgdl!!
+            
+            // Create correction section
+            val correctionContainer = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(0, 10, 0, 10)
+            }
+            
+            // Correction info label
+            val correctionInfoText = if (mealLoggerPlugin.isUserUsingMmolL()) {
+                val currentBgMmol = currentBgMgdl / 18.0
+                val targetBgMmol = targetBgMgdl / 18.0
+                val isfMmol = isfMgdl / 18.0
+                rh.gs(R.string.meal_logger_correction_info_mmol, currentBgMmol, targetBgMmol, isfMmol)
+            } else {
+                rh.gs(R.string.meal_logger_correction_info, currentBgMgdl, targetBgMgdl, isfMgdl)
+            }
+            
+            val correctionInfoLabel = android.widget.TextView(context).apply {
+                text = correctionInfoText
+                textSize = 11f
+                setTextColor(android.graphics.Color.GRAY)
+            }
+            correctionContainer.addView(correctionInfoLabel)
+            
+            // Correction dose display
+            val correctionDoseLabel = android.widget.TextView(context).apply {
+                text = rh.gs(R.string.meal_logger_correction_dose, correctionDoseValue)
+                textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, 5, 0, 5)
+                // Color based on whether adding or subtracting insulin
+                val typedValue = android.util.TypedValue()
+                when {
+                    correctionDoseValue > 0.5 -> {
+                        context.theme.resolveAttribute(com.google.android.material.R.attr.colorError, typedValue, true)
+                        setTextColor(typedValue.data)
+                    }
+                    correctionDoseValue < -0.5 -> {
+                        context.theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true)
+                        setTextColor(typedValue.data)
+                    }
+                    else -> {
+                        setTextColor(android.graphics.Color.GRAY)
+                    }
+                }
+            }
+            correctionContainer.addView(correctionDoseLabel)
+            
+            // Status message
+            val statusMessage = when {
+                correctionDoseValue > 0.5 -> rh.gs(R.string.meal_logger_correction_above_target)
+                correctionDoseValue < -0.5 -> rh.gs(R.string.meal_logger_correction_below_target)
+                else -> rh.gs(R.string.meal_logger_correction_on_target)
+            }
+            val statusLabel = android.widget.TextView(context).apply {
+                text = statusMessage
+                textSize = 11f
+                setTextColor(android.graphics.Color.GRAY)
+            }
+            correctionContainer.addView(statusLabel)
+            
+            // Include correction checkbox
+            includeCorrectionCheckbox = android.widget.CheckBox(context).apply {
+                text = rh.gs(R.string.meal_logger_include_correction)
+                textSize = 13f
+                isChecked = false // Default to not including correction (user must opt-in)
+                setPadding(0, 10, 0, 5)
+            }
+            
+            // Update dose labels when checkbox is toggled
+            includeCorrectionCheckbox.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) {
+                    val optionAWithCorrection = doseResult.getOptionAWithCorrection()
+                    val optionBWithCorrection = doseResult.getOptionBWithCorrection()
+                    optionALabel.text = rh.gs(R.string.meal_logger_dose_option_a_with_correction, optionAWithCorrection)
+                    optionBLabel.text = rh.gs(R.string.meal_logger_dose_option_b_with_correction, optionBWithCorrection.first, optionBWithCorrection.second)
+                } else {
+                    optionALabel.text = rh.gs(R.string.meal_logger_dose_option_a, suggestedRegular)
+                    optionBLabel.text = rh.gs(R.string.meal_logger_dose_option_b, suggestedRapid, suggestedProteinRegular)
+                }
+            }
+            correctionContainer.addView(includeCorrectionCheckbox)
+            
+            layout.addView(correctionContainer)
+        } else {
+            // No BG data available - show info message
+            val noBgLabel = android.widget.TextView(context).apply {
+                text = rh.gs(R.string.meal_logger_no_bg_data)
+                textSize = 11f
+                setTextColor(android.graphics.Color.GRAY)
+                setPadding(0, 5, 0, 10)
+            }
+            layout.addView(noBgLabel)
+        }
+        
+        // --- Regular Insulin ---
+        val regularLayout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(0, 10, 0, 10)
+        }
+        
+        val regularLabel = android.widget.TextView(context).apply {
+            text = "Regular Insulin"
+            textSize = 14f
+        }
+        regularLayout.addView(regularLabel)
+        
+        val regularInputLayout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        
+        val regularInput = android.widget.EditText(context).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            hint = rh.gs(R.string.meal_logger_insulin_units_hint)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        regularInputLayout.addView(regularInput)
+        
+        val regularUnitsLabel = android.widget.TextView(context).apply {
+            text = " U"
+            textSize = 14f
+        }
+        regularInputLayout.addView(regularUnitsLabel)
+        regularLayout.addView(regularInputLayout)
+        
+        // Regular insulin offset
+        val regularOffsetLabel = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_insulin_offset_label)
+            textSize = 12f
+            setPadding(0, 10, 0, 5)
+        }
+        regularLayout.addView(regularOffsetLabel)
+        
+        val regularOffsetLayout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        
+        val regularOffsetInput = android.widget.EditText(context).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "0"
+            setText("0")
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            filters = arrayOf(android.text.InputFilter { source, start, end, dest, dstart, dend ->
+                try {
+                    val result = dest.toString().substring(0, dstart) + source.toString() + dest.toString().substring(dend)
+                    if (result.isEmpty()) return@InputFilter null
+                    val value = result.toInt()
+                    if (value in 0..45) null else ""
+                } catch (e: NumberFormatException) {
+                    ""
+                }
+            })
+        }
+        regularOffsetLayout.addView(regularOffsetInput)
+        
+        val regularOffsetUnits = android.widget.TextView(context).apply {
+            text = " ${rh.gs(R.string.meal_logger_minutes_before_meal)}"
+            textSize = 12f
+        }
+        regularOffsetLayout.addView(regularOffsetUnits)
+        regularLayout.addView(regularOffsetLayout)
+        
+        layout.addView(regularLayout)
+        
+        // --- Lyumjev (Rapid) ---
+        val rapidLayout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(0, 20, 0, 10)
+        }
+        
+        val rapidLabel = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_insulin_lyumjev)
+            textSize = 14f
+        }
+        rapidLayout.addView(rapidLabel)
+        
+        val rapidInputLayout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        
+        val rapidInput = android.widget.EditText(context).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            hint = rh.gs(R.string.meal_logger_insulin_units_hint)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        rapidInputLayout.addView(rapidInput)
+        
+        val rapidUnitsLabel = android.widget.TextView(context).apply {
+            text = " U"
+            textSize = 14f
+        }
+        rapidInputLayout.addView(rapidUnitsLabel)
+        rapidLayout.addView(rapidInputLayout)
+        
+        // Rapid insulin offset
+        val rapidOffsetLabel = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_insulin_offset_label)
+            textSize = 12f
+            setPadding(0, 10, 0, 5)
+        }
+        rapidLayout.addView(rapidOffsetLabel)
+        
+        val rapidOffsetLayout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        
+        val rapidOffsetInput = android.widget.EditText(context).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "0"
+            setText("0")
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            filters = arrayOf(android.text.InputFilter { source, start, end, dest, dstart, dend ->
+                try {
+                    val result = dest.toString().substring(0, dstart) + source.toString() + dest.toString().substring(dend)
+                    if (result.isEmpty()) return@InputFilter null
+                    val value = result.toInt()
+                    if (value in 0..45) null else ""
+                } catch (e: NumberFormatException) {
+                    ""
+                }
+            })
+        }
+        rapidOffsetLayout.addView(rapidOffsetInput)
+        
+        val rapidOffsetUnits = android.widget.TextView(context).apply {
+            text = " ${rh.gs(R.string.meal_logger_minutes_before_meal)}"
+            textSize = 12f
+        }
+        rapidOffsetLayout.addView(rapidOffsetUnits)
+        rapidLayout.addView(rapidOffsetLayout)
+        
+        layout.addView(rapidLayout)
+        
+        // Timer checkbox (for negative offsets)
+        val timerCheckbox = android.widget.CheckBox(context).apply {
+            text = rh.gs(R.string.meal_logger_insulin_start_timer)
+            isChecked = false
+            setPadding(0, 20, 0, 0)
+        }
+        layout.addView(timerCheckbox)
+        
+        // Prefill existing insulin entries if editing
+        if (isEditing && !mealEntry.insulinEntries.isNullOrEmpty()) {
+            mealEntry.insulinEntries.forEach { entry ->
+                when (entry.insulinType) {
+                    "Regular Insulin", "Humulin R" -> {
+                        regularInput.setText(String.format(Locale.US, "%.1f", entry.units))
+                        // Convert stored negative offset to positive display value
+                        regularOffsetInput.setText(kotlin.math.abs(entry.timeOffsetMinutes).toString())
+                    }
+                    "Lyumjev" -> {
+                        rapidInput.setText(String.format(Locale.US, "%.1f", entry.units))
+                        // Convert stored negative offset to positive display value
+                        rapidOffsetInput.setText(kotlin.math.abs(entry.timeOffsetMinutes).toString())
+                    }
+                }
+            }
+        }
+        
+        val dialogTitle = if (isEditing) {
+            rh.gs(R.string.meal_logger_edit_meal_title)
+        } else {
+            rh.gs(R.string.meal_logger_log_confirm_title, mealEntry.name)
+        }
+        
+        val positiveButtonText = if (isEditing) {
+            R.string.meal_logger_update_meal
+        } else {
+            R.string.meal_logger_log_now
+        }
+        
+        AlertDialog.Builder(requireContext())
+            .setTitle(dialogTitle)
+            .setView(scrollView)
+            .setPositiveButton(positiveButtonText) { _, _ ->
+                // Build insulin entries
+                val insulinEntries = mutableListOf<InsulinEntry>()
+                
+                val regularUnits = regularInput.text.toString().toDoubleOrNull() ?: 0.0
+                if (regularUnits > 0) {
+                    // User enters positive number (e.g., 15), we negate it to get offset (-15)
+                    val regularOffsetRaw = regularOffsetInput.text.toString().toIntOrNull()?.coerceIn(0, 45) ?: 0
+                    val regularOffset = if (regularOffsetRaw > 0) -regularOffsetRaw else 0
+                    insulinEntries.add(InsulinEntry(
+                        insulinType = "Regular Insulin",
+                        units = regularUnits,
+                        timeOffsetMinutes = regularOffset,
+                        timestamp = selectedTime + (regularOffset * 60 * 1000),
+                        isManualRecord = true
+                    ))
+                }
+                
+                val rapidUnits = rapidInput.text.toString().toDoubleOrNull() ?: 0.0
+                if (rapidUnits > 0) {
+                    // User enters positive number (e.g., 15), we negate it to get offset (-15)
+                    val rapidOffsetRaw = rapidOffsetInput.text.toString().toIntOrNull()?.coerceIn(0, 45) ?: 0
+                    val rapidOffset = if (rapidOffsetRaw > 0) -rapidOffsetRaw else 0
+                    insulinEntries.add(InsulinEntry(
+                        insulinType = "Lyumjev",
+                        units = rapidUnits,
+                        timeOffsetMinutes = rapidOffset,
+                        timestamp = selectedTime + (rapidOffset * 60 * 1000),
+                        isManualRecord = true
+                    ))
+                }
+                
+                val finalMealEntry = mealEntry.copy(
+                    timestamp = selectedTime,
+                    insulinEntries = insulinEntries.ifEmpty { null }
+                )
+                
+                // Start timers if checkbox is checked - check offset fields directly
+                val shouldStartTimer = timerCheckbox.isChecked
+                
+                // Get offsets directly from input fields (not just from insulin entries)
+                val regularOffsetForTimer = regularOffsetInput.text.toString().toIntOrNull()?.coerceIn(0, 45) ?: 0
+                val rapidOffsetForTimer = rapidOffsetInput.text.toString().toIntOrNull()?.coerceIn(0, 45) ?: 0
+                
+                // Collect unique positive offset values (these represent minutes before meal)
+                val offsetsToStart = listOf(
+                    regularOffsetForTimer to "Regular Insulin",
+                    rapidOffsetForTimer to "Lyumjev"
+                ).filter { it.first > 0 }
+                 .groupBy { it.first }
+                 .map { (offset, pairs) -> offset to pairs.map { it.second }.joinToString(", ") }
+                 .sortedByDescending { it.first } // Start with LONGEST offset first (for system timer)
+                
+                aapsLogger.info(LTag.MEALLOGGER, "Timer check: shouldStartTimer=$shouldStartTimer, offsetsToStart=$offsetsToStart, regularOffset=$regularOffsetForTimer, rapidOffset=$rapidOffsetForTimer")
+                
+                if (shouldStartTimer && offsetsToStart.isNotEmpty()) {
+                    // Start each timer with a delay to let Clock app process each one
+                    offsetsToStart.forEachIndexed { index, (offset, insulinTypes) ->
+                        aapsLogger.info(LTag.MEALLOGGER, "Starting insulin timer for $offset minutes ($insulinTypes), index=$index")
+                        // Delay subsequent timers to let Clock app create each one
+                        timerHandler.postDelayed({
+                            startInsulinTimer(offset, insulinTypes)
+                        }, index * 1500L) // 1.5 second delay between each timer
+                    }
+                } else if (shouldStartTimer) {
+                    Toast.makeText(context, "Timer not started - set a pre-bolus time > 0", Toast.LENGTH_SHORT).show()
+                }
+                
+                if (isEditing) {
+                    performUpdateMeal(finalMealEntry)
+                } else {
+                    val additionalContext = aiContextInput?.text?.toString()?.ifBlank { null }
+                    performLogMeal(finalMealEntry, additionalContext)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+    
+    private var insulinTimerRunnable: Runnable? = null
+    private val timerHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    
+    private fun startInsulinTimer(minutesUntilMeal: Int, insulinTypes: String = "Insulin") {
+        // Try to start the system timer app (Clock app supports multiple timers)
+        val timerStarted = tryStartSystemTimer(minutesUntilMeal, insulinTypes)
+        
+        if (!timerStarted) {
+            // Fallback: Schedule a system alarm notification
+            scheduleTimerAlarm(minutesUntilMeal, insulinTypes)
+        }
+    }
+    
+    /**
+     * Try to start the system Clock/Timer app with a countdown timer
+     * Returns true if successfully launched
+     */
+    private fun tryStartSystemTimer(minutes: Int, insulinTypes: String = "Insulin"): Boolean {
+        aapsLogger.info(LTag.MEALLOGGER, "Attempting to start system timer for $minutes minutes ($insulinTypes)")
+        
+        try {
+            // Use the standard Timer intent (Android 4.4+)
+            val timerIntent = Intent(android.provider.AlarmClock.ACTION_SET_TIMER).apply {
+                putExtra(android.provider.AlarmClock.EXTRA_LENGTH, minutes * 60) // seconds
+                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "Time to eat! $insulinTypes taken $minutes min ago")
+                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false) // Show the timer UI
+            }
+            
+            // Try to start directly - don't rely on resolveActivity which has issues on Android 11+
+            startActivity(timerIntent)
+            Toast.makeText(context, "$insulinTypes: Timer set for $minutes minutes", Toast.LENGTH_SHORT).show()
+            aapsLogger.info(LTag.MEALLOGGER, "System timer launched successfully for $insulinTypes")
+            return true
+        } catch (e: android.content.ActivityNotFoundException) {
+            aapsLogger.warn(LTag.MEALLOGGER, "No timer app found on device", e)
+            Toast.makeText(context, "No timer app found - using notification alarm instead", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Failed to start system timer", e)
+            Toast.makeText(context, "Could not start timer: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+        
+        return false
+    }
+    
+    /**
+     * Schedule a system alarm/notification as fallback
+     */
+    private fun scheduleTimerAlarm(minutes: Int, insulinTypes: String = "Insulin") {
+        try {
+            val alarmManager = requireContext().getSystemService(android.content.Context.ALARM_SERVICE) as? android.app.AlarmManager
+            
+            // Create an intent for the alarm
+            val intent = Intent(requireContext(), InsulinTimerReceiver::class.java).apply {
+                putExtra("minutes", minutes)
+                putExtra("insulinTypes", insulinTypes)
+                action = "app.aaps.INSULIN_TIMER_ALARM"
+            }
+            
+            // Use unique request code for each timer duration to allow multiple alarms
+            val requestCode = INSULIN_TIMER_REQUEST_CODE + minutes
+            
+            val pendingIntent = android.app.PendingIntent.getBroadcast(
+                requireContext(),
+                requestCode,
+                intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            
+            val triggerTime = System.currentTimeMillis() + (minutes * 60 * 1000)
+            
+            // Use setExactAndAllowWhileIdle for reliable delivery
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                alarmManager?.setExactAndAllowWhileIdle(
+                    android.app.AlarmManager.RTC_WAKEUP,
+                    triggerTime,
+                    pendingIntent
+                )
+            } else {
+                alarmManager?.setExact(
+                    android.app.AlarmManager.RTC_WAKEUP,
+                    triggerTime,
+                    pendingIntent
+                )
+            }
+            
+            Toast.makeText(context, "$insulinTypes: Alarm set for $minutes minutes", Toast.LENGTH_LONG).show()
+            aapsLogger.info(LTag.MEALLOGGER, "Insulin timer alarm scheduled for $minutes minutes ($insulinTypes)")
+            
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Failed to schedule timer alarm", e)
+            Toast.makeText(context, "Could not set timer alarm: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+    
+    companion object {
+        private const val INSULIN_TIMER_REQUEST_CODE = 12345
+    }
+    
+    private fun performUpdateMeal(mealEntry: MealEntry) {
+        binding.statusText.text = rh.gs(R.string.meal_logger_logging_meal)
+        
+        mealLoggerPlugin.updateMeal(mealEntry) { success, error ->
+            if (success) {
+                Toast.makeText(context, rh.gs(R.string.meal_logger_meal_updated), Toast.LENGTH_SHORT).show()
+                updateRecentMealsDisplay()
+            } else {
+                showError(error ?: rh.gs(R.string.meal_logger_meal_update_error, "Unknown error"))
+            }
+        }
+    }
+
+    private fun performLogMeal(mealEntry: MealEntry, additionalContext: String? = null) {
+        binding.statusText.text = rh.gs(R.string.meal_logger_logging_meal)
+        
+        // Show AI dose loading state if enabled
+        if (sp.getBoolean("meal_logger_ai_suggestion_enabled", true)) {
+            showAIDoseLoading()
+        }
+        
+        mealLoggerPlugin.logMeal(mealEntry, additionalContext) { success, error ->
+            if (success) {
+                clearCurrentMeal()
+            } else {
+                showError(error ?: "Failed to log meal")
+            }
+        }
+    }
+
+    private fun loadMealIntoUI(meal: MealEntry) {
+        currentMealId = meal.id
+        mealComponents.clear()
+        
+        if (!meal.components.isNullOrEmpty()) {
+            mealComponents.addAll(meal.components)
+        } else {
+            // Single item favorite, convert to component for editing
+            val component = MealComponent(
+                name = meal.name,
+                nutrition = meal.nutrition,
+                quantity = 1.0,
+                quantityUnit = "serving" // Assuming stored as single portion
+            )
+            mealComponents.add(component)
+        }
+        
+        binding.mealNameInput.setText(meal.name)
+        updateMealCompositionDisplay()
+        Toast.makeText(context, rh.gs(R.string.meal_logger_favorite_loaded), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveCurrentMealToFavorites() {
+        if (mealComponents.isEmpty()) {
+            Toast.makeText(context, R.string.meal_logger_no_components, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val name = binding.mealNameInput.text.toString().ifEmpty { 
+             rh.gs(R.string.meal_logger_composed_meal) 
+        }
+        
+        // Update existing favorite if ID matches, otherwise create new
+        val idToUse = currentMealId ?: java.util.UUID.randomUUID().toString()
+        
+        val composition = MealComposition(
+            id = idToUse,
+            name = name,
+            components = mealComponents.toList(),
+            timestamp = System.currentTimeMillis()
+        )
+        
+        val mealEntry = composition.toMealEntry().copy(
+            source = MealSource.FAVORITE
+        )
+        
+        mealLoggerPlugin.addMealToFavorites(mealEntry)
+        currentMealId = idToUse // Track this ID for future saves
+        
+        Toast.makeText(context, R.string.meal_logger_template_saved, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearCurrentMeal() {
+        currentProduct = null
+        mealComponents.clear()
+        editingComponentIndex = null
+        currentMealId = null
+        binding.addToMealButton.text = rh.gs(R.string.meal_logger_add_to_meal)
+        
+        binding.apply {
+            foodDetailsSection.visibility = View.GONE
+            mealCompositionSection.visibility = View.GONE
+            searchResultsSection.visibility = View.GONE
+            searchInput.text?.clear()
+            mealNameInput.text?.clear()
+            notesInput.text?.clear()
+            servingSizeInput.setText("1.0")
+            // Hide inline dose sections
+            foodDoseSection.visibility = View.GONE
+            mealDoseSection.visibility = View.GONE
+            // Keep AI dose section visible to show the suggestion after logging
+            // It will be cleared on the next meal log
+        }
+    }
+
+    private fun onMealLogged(mealEntry: MealEntry, insulinDose: InsulinDoseResult?) {
+        binding.statusText.text = rh.gs(R.string.meal_logger_meal_logged_success)
+        
+        insulinDose?.let { showInsulinDoseResult(it) }
+    }
+
+    private fun updateFavorites() {
+        val favoriteMealsQuery = binding.favoriteMealsSearch.text.toString().trim()
+        val favoriteMeals = if (favoriteMealsQuery.isNotEmpty()) {
+            mealLoggerPlugin.searchFavoriteMeals(favoriteMealsQuery)
+        } else {
+            mealLoggerPlugin.getFavoriteMeals()
+        }
+
+        val favoriteFoodsQuery = binding.favoriteFoodsSearch.text.toString().trim()
+        val favoriteFoods = if (favoriteFoodsQuery.isNotEmpty()) {
+            mealLoggerPlugin.searchFavoriteFoods(favoriteFoodsQuery)
+        } else {
+            mealLoggerPlugin.getFavoriteFoods()
+        }
+
+        val customFoodsQuery = binding.customFoodsSearch.text.toString().trim()
+        val customFoods = if (customFoodsQuery.isNotEmpty()) {
+            mealLoggerPlugin.searchCustomFoods(customFoodsQuery)
+        } else {
+            mealLoggerPlugin.getCustomFoods()
+        }
+        
+        favoriteMealsAdapter?.submitList(favoriteMeals)
+        favoriteFoodsAdapter?.submitList(favoriteFoods)
+        customFoodsAdapter?.submitList(customFoods)
+        
+        // Check if ANY item exists (ignoring search) to determine section visibility
+        // This keeps the section visible so user can clear search if desired
+        val allFavoriteMeals = mealLoggerPlugin.getFavoriteMeals()
+        val allFavoriteFoods = mealLoggerPlugin.getFavoriteFoods()
+        val allCustomFoods = mealLoggerPlugin.getCustomFoods()
+        
+        binding.favoriteMealsSection.visibility = if (allFavoriteMeals.isEmpty()) View.GONE else View.VISIBLE
+        binding.favoriteFoodsSection.visibility = if (allFavoriteFoods.isEmpty()) View.GONE else View.VISIBLE
+        binding.customFoodsSection.visibility = if (allCustomFoods.isEmpty()) View.GONE else View.VISIBLE
+        
+        // Also update recent meals
+        updateRecentMealsDisplay()
+    }
+    
+    private fun updateRecentMealsDisplay(meals: List<MealEntry>? = null) {
+        // If explicit list passed (from event), utilize it but filter if searching
+        val sourceMeals = meals ?: mealLoggerPlugin.getRecentMeals()
+        
+        val query = binding.recentMealsSearch.text.toString().trim()
+        val displayMeals = if (query.isNotEmpty()) {
+             // Re-filter the source list
+             val lowercaseQuery = query.lowercase()
+             sourceMeals.filter { meal ->
+                meal.name.lowercase().contains(lowercaseQuery) ||
+                        (meal.notes?.lowercase()?.contains(lowercaseQuery) == true)
+            }
+        } else {
+            sourceMeals
+        }
+        
+        recentMealsAdapter?.submitList(displayMeals)
+        
+        // Use full list for visibility check
+        val allRecentMeals = meals ?: mealLoggerPlugin.getRecentMeals()
+        binding.recentMealsSection.visibility = if (allRecentMeals.isEmpty()) View.GONE else View.VISIBLE
+    }
+    
+    private fun onRecentMealSelected(meal: MealEntry) {
+        // Load meal into UI for quick re-logging
+        loadMealIntoUI(meal)
+    }
+    
+    private fun onEditRecentMeal(meal: MealEntry) {
+        // Show edit dialog for the meal
+        showLogConfirmationDialog(meal, isEditing = true)
+    }
+
+    private fun onFavoriteMealSelected(meal: MealEntry) {
+        // Load into main UI for editing/logging
+        loadMealIntoUI(meal)
+    }
+
+    private fun onEditFavoriteMealSelected(meal: MealEntry) {
+        // Load into main UI for editing
+        loadMealIntoUI(meal)
+    }
+    
+    private fun onFavoriteFoodSelected(food: FoodProduct) {
+        cancelEditMode()
+        // Load the favorite food into the current selection
+        currentProduct = food
+        displayFoodProduct(food)
+        binding.statusText.text = rh.gs(R.string.meal_logger_favorite_loaded)
+    }
+    
+    private fun toggleFoodFavorite(food: FoodProduct) {
+        val isFavorite = mealLoggerPlugin.toggleFoodFavorite(food)
+        val message = if (isFavorite) {
+            rh.gs(R.string.meal_logger_added_to_favorites, food.name)
+        } else {
+            rh.gs(R.string.meal_logger_removed_from_favorites, food.name)
+        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        
+        // Update the button if this is the currently displayed product
+        if (currentProduct?.barcode == food.barcode) {
+            binding.foodDetailFavoriteButton.setImageResource(
+                if (isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline
+            )
+        }
+    }
+    
+    private fun removeMealFromFavorites(meal: MealEntry) {
+        mealLoggerPlugin.removeMealFromFavorites(meal.id)
+        Toast.makeText(context, rh.gs(R.string.meal_logger_removed_from_favorites, meal.name), Toast.LENGTH_SHORT).show()
+    }
+    
+    private fun removeFoodFromFavorites(food: FoodProduct) {
+        mealLoggerPlugin.removeFoodFromFavorites(food.barcode)
+        Toast.makeText(context, rh.gs(R.string.meal_logger_removed_from_favorites, food.name), Toast.LENGTH_SHORT).show()
+    }
+    
+    private fun showCreateCustomFoodDialog() {
+        val dialog = CustomFoodDialog(
+            context = requireContext(),
+            onFoodCreated = { food ->
+                mealLoggerPlugin.saveCustomFood(food)
+                Toast.makeText(context, rh.gs(R.string.meal_logger_custom_food_created, food.name), Toast.LENGTH_SHORT).show()
+                // Optionally select the newly created food
+                currentProduct = food
+                displayFoodProduct(food)
+            }
+        )
+        dialog.show()
+    }
+    
+    private fun showEditCustomFoodDialog(food: FoodProduct) {
+        val dialog = CustomFoodDialog(
+            context = requireContext(),
+            onFoodCreated = { updatedFood ->
+                mealLoggerPlugin.saveCustomFood(updatedFood)
+                Toast.makeText(context, rh.gs(R.string.meal_logger_custom_food_created, updatedFood.name), Toast.LENGTH_SHORT).show()
+            },
+            existingFood = food
+        )
+        dialog.show()
+    }
+    
+    private fun onCustomFoodSelected(food: FoodProduct) {
+        cancelEditMode()
+        currentProduct = food
+        displayFoodProduct(food)
+        binding.statusText.text = rh.gs(R.string.meal_logger_favorite_loaded)
+    }
+    
+    private fun removeCustomFood(food: FoodProduct) {
+        mealLoggerPlugin.removeCustomFood(food.barcode)
+        Toast.makeText(context, rh.gs(R.string.meal_logger_removed_from_favorites, food.name), Toast.LENGTH_SHORT).show()
+    }
+    
+    /**
+     * Log a quick glucose tablet (4g Lift glucose tablet)
+     * Per 100g: Calories 15 kcal, Carbs 4.0g, Protein 0.0g, Fat 0.0g, Fiber 0.0g, Sugar 4.0g
+     * For 4g serving: Calories 0.6 kcal, Carbs 0.16g
+     * 
+     * However, based on the UI screenshot, a Lift glucose tablet is 4g and contains 4g carbs,
+     * which means each tablet is essentially pure glucose. 
+     * The "Per 100g" values (15 kcal, 4g carbs) appear to be per-tablet values mislabeled.
+     * A real glucose tablet (4g) with 4g carbs would have ~16 kcal (4g × 4 cal/g).
+     */
+    private fun logQuickGlucoseTablet() {
+        // Lift glucose tablet nutrition (per tablet = 4g serving)
+        // Based on the image: 4g carbs, 15 kcal (approximately), 0g protein/fat/fiber, 4g sugar
+        val glucoseNutrition = NutritionData(
+            calories = 15.0,
+            carbohydrate = 4.0,
+            protein = 0.0,
+            totalFat = 0.0,
+            fiber = 0.0,
+            sugar = 4.0
+        )
+        
+        val glucoseProduct = FoodProduct(
+            barcode = "lift-glucose-tablet",
+            name = "Lift glucose tablet",
+            brand = "Lift",
+            servingSize = "4g",
+            servingSizeGrams = 4.0,
+            nutrition = glucoseNutrition,
+            nutritionPer100g = NutritionData(
+                calories = 375.0,  // 15 kcal × 25 = 375 kcal per 100g
+                carbohydrate = 100.0,  // 4g × 25 = 100g per 100g (pure glucose)
+                protein = 0.0,
+                totalFat = 0.0,
+                fiber = 0.0,
+                sugar = 100.0
+            )
+        )
+        
+        val mealEntry = MealEntry(
+            name = "Lift glucose tablet",
+            barcode = glucoseProduct.barcode,
+            servingSize = 1.0,
+            servingUnit = "4 grams",
+            nutrition = glucoseNutrition,
+            source = MealSource.MANUAL,
+            timestamp = System.currentTimeMillis()
+        )
+        
+        // Log the meal directly (skip confirmation dialog for quick action)
+        mealLoggerPlugin.logMeal(mealEntry) { success, error ->
+            if (success) {
+                Toast.makeText(context, rh.gs(R.string.meal_logger_glucose_logged), Toast.LENGTH_SHORT).show()
+            } else {
+                showError(error ?: "Failed to log glucose tablet")
+            }
+        }
+    }
+
+    private fun calculateAndShowDose() {
+        if (mealComponents.isEmpty() && currentProduct == null) {
+            Toast.makeText(context, R.string.meal_logger_no_food_selected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        
+        val mealEntry = if (mealComponents.isNotEmpty()) {
+            MealComposition(
+                name = "Calculating...",
+                components = mealComponents.toList()
+            ).toMealEntry()
+        } else {
+            // Single food item - apply the same scaling logic based on quantity and unit
+            val product = currentProduct!!
+            val servingSize = binding.servingSizeInput.text.toString().toDoubleOrNull() ?: 1.0
+            val unitSelection = binding.quantityUnitSpinner.selectedItemPosition
+            
+            // Calculate scaled nutrition based on quantity and unit selection
+            val scaledNutrition = when (unitSelection) {
+                1 -> calculateNutritionForGrams(product, servingSize) // grams
+                2 -> calculateNutritionForGrams(product, servingSize * 28.3495) // oz
+                else -> scaleNutrition(product.nutrition, servingSize) // servings
+            }
+            
+            MealEntry(
+                name = product.name,
+                servingSize = 1.0,  // Nutrition already scaled
+                nutrition = scaledNutrition,
+                source = MealSource.MANUAL
+            )
+        }
+        
+        rxBus.send(EventCalculateInsulinDose(mealEntry))
+    }
+    
+    /**
+     * Show a dialog explaining the dose calculation with full mathematical breakdown
+     */
+    private fun showDoseCalculationDialog(product: FoodProduct? = null, isMeal: Boolean = false) {
+        val mealEntry = if (isMeal && mealComponents.isNotEmpty()) {
+            // Build from meal components
+            var totalCalories = 0.0
+            var totalCarbs = 0.0
+            var totalProtein = 0.0
+            var totalFat = 0.0
+            var totalFiber = 0.0
+            
+            mealComponents.forEach { component ->
+                val componentNutrition = component.getTotalNutrition()
+                totalCalories += componentNutrition.calories
+                totalCarbs += componentNutrition.carbohydrate
+                totalProtein += componentNutrition.protein
+                totalFat += componentNutrition.totalFat
+                totalFiber += componentNutrition.fiber ?: 0.0
+            }
+            
+            val nutrition = NutritionData(
+                calories = totalCalories,
+                carbohydrate = totalCarbs,
+                protein = totalProtein,
+                totalFat = totalFat,
+                fiber = totalFiber
+            )
+            
+            MealEntry(
+                name = binding.mealNameInput.text.toString().ifEmpty { "Composed Meal" },
+                servingSize = 1.0,
+                nutrition = nutrition,
+                source = MealSource.MANUAL
+            )
+        } else if (product != null) {
+            // Build from single food product
+            val servingSize = binding.servingSizeInput.text.toString().toDoubleOrNull() ?: 1.0
+            val unitSelection = binding.quantityUnitSpinner.selectedItemPosition
+            
+            val scaledNutrition = when (unitSelection) {
+                1 -> calculateNutritionForGrams(product, servingSize)
+                2 -> calculateNutritionForGrams(product, servingSize * 28.3495)
+                else -> scaleNutrition(product.nutrition, servingSize)
+            }
+            
+            MealEntry(
+                name = product.name,
+                servingSize = 1.0,
+                nutrition = scaledNutrition,
+                source = MealSource.MANUAL
+            )
+        } else {
+            return
+        }
+        
+        // Get the calculation values from the plugin
+        val adjustedNutrition = mealEntry.getAdjustedNutrition()
+        val netCarbs = adjustedNutrition.getNetCarbs()
+        val protein = adjustedNutrition.protein
+        val fiber = adjustedNutrition.fiber ?: 0.0
+        
+        // Get user weight factor
+        val weightLbs = sp.getDouble("user_weight_lbs", 140.0)
+        val weightFactor = weightLbs / 140.0
+        
+        // Calculate individual components
+        val proteinRegular = (protein / 9.0) * weightFactor
+        val carbsRegular = (netCarbs / 8.0) * weightFactor
+        val carbsRapid = carbsRegular * 0.66
+        val totalRegularDose = proteinRegular + carbsRegular
+        
+        // Build the calculation breakdown message
+        val message = StringBuilder()
+        message.append("📊 Calculation Breakdown\n\n")
+        message.append("Input Values:\n")
+        message.append("  • Total Carbs: ${String.format(Locale.US, "%.1f", adjustedNutrition.carbohydrate)}g\n")
+        message.append("  • Fiber: ${String.format(Locale.US, "%.1f", fiber)}g\n")
+        message.append("  • Net Carbs: ${String.format(Locale.US, "%.1f", netCarbs)}g\n")
+        message.append("  • Protein: ${String.format(Locale.US, "%.1f", protein)}g\n")
+        message.append("  • Weight Factor: ${String.format(Locale.US, "%.2f", weightFactor)} (${weightLbs.toInt()} lbs / 140)\n\n")
+        
+        message.append("Formulas:\n")
+        message.append("  • Protein_Regular = (P / 9) × Weight_Factor\n")
+        message.append("  • Carb_Regular = (Net_Carbs / 8) × Weight_Factor\n")
+        message.append("  • Carb_Rapid = Carb_Regular × 0.66\n\n")
+        
+        message.append("Calculations:\n")
+        message.append("  • Protein_Regular = (${String.format(Locale.US, "%.1f", protein)} / 9) × ${String.format(Locale.US, "%.2f", weightFactor)} = ${String.format(Locale.US, "%.2f", proteinRegular)} U\n")
+        message.append("  • Carb_Regular = (${String.format(Locale.US, "%.1f", netCarbs)} / 8) × ${String.format(Locale.US, "%.2f", weightFactor)} = ${String.format(Locale.US, "%.2f", carbsRegular)} U\n")
+        message.append("  • Carb_Rapid = ${String.format(Locale.US, "%.2f", carbsRegular)} × 0.66 = ${String.format(Locale.US, "%.2f", carbsRapid)} U\n\n")
+        
+        message.append("━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
+        message.append("Option A (All Regular Insulin):\n")
+        message.append("  ${String.format(Locale.US, "%.2f", proteinRegular)} + ${String.format(Locale.US, "%.2f", carbsRegular)} = ${String.format(Locale.US, "%.1f", totalRegularDose)} U\n\n")
+        
+        message.append("Option B (Lyumjev + Regular Insulin):\n")
+        message.append("  Lyumjev: ${String.format(Locale.US, "%.1f", carbsRapid)} U (carbs)\n")
+        message.append("  Regular Insulin: ${String.format(Locale.US, "%.1f", proteinRegular)} U (protein)\n")
+        
+        AlertDialog.Builder(requireContext())
+            .setTitle(rh.gs(R.string.meal_logger_dose_calculation_title))
+            .setMessage(message.toString())
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+    
+    /**
+     * Request AI dose suggestion preview for currently selected food/meal without logging.
+     */
+    private fun getAISuggestionPreview() {
+        if (mealComponents.isEmpty() && currentProduct == null) {
+            Toast.makeText(context, R.string.meal_logger_no_food_selected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        
+        // Build a MealEntry from current selection (same logic as calculateAndShowDose)
+        val mealEntry = if (mealComponents.isNotEmpty()) {
+            val name = binding.mealNameInput.text.toString().ifEmpty { 
+                rh.gs(R.string.meal_logger_composed_meal) 
+            }
+            MealComposition(
+                name = name,
+                components = mealComponents.toList(),
+                timestamp = System.currentTimeMillis()
+            ).toMealEntry()
+        } else {
+            // Single food item - apply the same scaling logic based on quantity and unit
+            val product = currentProduct!!
+            val servingSize = binding.servingSizeInput.text.toString().toDoubleOrNull() ?: 1.0
+            val unitSelection = binding.quantityUnitSpinner.selectedItemPosition
+            
+            // Calculate scaled nutrition based on quantity and unit selection
+            val scaledNutrition = when (unitSelection) {
+                1 -> calculateNutritionForGrams(product, servingSize) // grams
+                2 -> calculateNutritionForGrams(product, servingSize * 28.3495) // oz
+                else -> scaleNutrition(product.nutrition, servingSize) // servings
+            }
+            
+            MealEntry(
+                name = product.name,
+                barcode = product.barcode,
+                servingSize = 1.0,  // Nutrition already scaled
+                servingUnit = "${servingSize} ${binding.quantityUnitSpinner.selectedItem}",
+                nutrition = scaledNutrition,
+                source = if (product.barcode.isNotEmpty()) MealSource.BARCODE_SCAN else MealSource.SEARCH,
+                notes = binding.notesInput.text.toString().ifEmpty { null },
+                timestamp = System.currentTimeMillis()
+            )
+        }
+        
+        // Show dialog for additional context
+        showAIContextDialog(mealEntry)
+    }
+    
+    /**
+     * Show dialog to collect additional context before requesting AI suggestion
+     */
+    private fun showAIContextDialog(mealEntry: MealEntry) {
+        val layout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(50, 30, 50, 10)
+        }
+        
+        // Meal summary
+        val adjustedNutrition = mealEntry.getAdjustedNutrition()
+        val summaryText = android.widget.TextView(context).apply {
+            text = "${mealEntry.name}\n${adjustedNutrition.calories.toInt()} cal, ${adjustedNutrition.carbohydrate.toInt()}g carbs"
+            textSize = 14f
+            setPadding(0, 0, 0, 20)
+        }
+        layout.addView(summaryText)
+        
+        // Context label
+        val contextLabel = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_ai_context_label)
+            textSize = 14f
+            setPadding(0, 0, 0, 8)
+        }
+        layout.addView(contextLabel)
+        
+        // Context input
+        val contextInput = android.widget.EditText(context).apply {
+            hint = rh.gs(R.string.meal_logger_ai_context_hint)
+            textSize = 14f
+            minLines = 2
+            maxLines = 4
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        layout.addView(contextInput)
+        
+        // Preview note
+        val previewNote = android.widget.TextView(context).apply {
+            text = rh.gs(R.string.meal_logger_ai_preview_note)
+            textSize = 12f
+            setTextColor(android.graphics.Color.parseColor("#888888"))
+            setPadding(0, 16, 0, 0)
+        }
+        layout.addView(previewNote)
+        
+        AlertDialog.Builder(requireContext())
+            .setTitle(rh.gs(R.string.meal_logger_ai_suggestion_title))
+            .setView(layout)
+            .setPositiveButton(rh.gs(R.string.meal_logger_get_ai_suggestion)) { _, _ ->
+                val additionalContext = contextInput.text.toString().ifBlank { null }
+                
+                // Show loading state
+                showAIDoseLoading()
+                
+                // Request AI suggestion without logging the meal
+                mealLoggerPlugin.requestAIDoseSuggestionPreview(mealEntry, additionalContext)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showInsulinDoseResult(result: InsulinDoseResult) {
+        // Dose is now shown inline in food_dose_section and meal_dose_section
+        // This function is kept for compatibility with EventInsulinDoseCalculated
+        aapsLogger.debug(LTag.MEALLOGGER, "Insulin dose calculated: Option A=${result.totalRegularDose}, Option B=${result.totalRapidDose}+${result.proteinRegular}")
+    }
+
+    private fun showError(message: String) {
+        binding.statusText.text = rh.gs(R.string.meal_logger_error, message)
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Update AI suggestion button visibility based on current preference
+        val aiSuggestionsEnabled = sp.getBoolean("meal_logger_ai_suggestion_enabled", true)
+        binding.getAiSuggestionButton.visibility = if (aiSuggestionsEnabled) View.VISIBLE else View.GONE
+    }
+
+    override fun onDestroyView() {
+        disposable.clear()
+        _binding = null
+        super.onDestroyView()
+    }
+
+    // ========== Adapter Classes ==========
+
+    inner class FoodSearchAdapter(
+        private val onItemClicked: (FoodProduct) -> Unit,
+        private val onFavoriteClicked: (FoodProduct) -> Unit,
+        private val isFavorited: (String) -> Boolean
+    ) : RecyclerView.Adapter<FoodSearchAdapter.ViewHolder>() {
+        
+        private var items: List<FoodProduct> = emptyList()
+        
+        fun submitList(list: List<FoodProduct>) {
+            items = list
+            notifyDataSetChanged()
+        }
+        
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_food_search_result, parent, false)
+            return ViewHolder(view)
+        }
+        
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+        
+        override fun getItemCount() = items.size
+        
+        inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            fun bind(product: FoodProduct) {
+                itemView.findViewById<android.widget.TextView>(R.id.food_name).text = product.name
+                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text = product.brand ?: ""
+                itemView.findViewById<android.widget.TextView>(R.id.food_calories).text = 
+                    "${product.nutrition.calories.toInt()} cal"
+                itemView.findViewById<android.widget.TextView>(R.id.food_carbs).text = 
+                    "${product.nutrition.carbohydrate.toInt()}g carbs"
+                
+                // Update favorite button state
+                val favoriteButton = itemView.findViewById<android.widget.ImageButton>(R.id.favorite_button)
+                val isFav = isFavorited(product.barcode)
+                favoriteButton.setImageResource(
+                    if (isFav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline
+                )
+                favoriteButton.setOnClickListener { onFavoriteClicked(product) }
+                
+                itemView.setOnClickListener { onItemClicked(product) }
+            }
+        }
+    }
+
+    inner class FavoriteMealsAdapter(
+        private val onMealClicked: (MealEntry) -> Unit,
+        private val onEditClicked: (MealEntry) -> Unit,
+        private val onRemoveClicked: (MealEntry) -> Unit
+    ) : RecyclerView.Adapter<FavoriteMealsAdapter.ViewHolder>() {
+        
+        private var items: List<MealEntry> = emptyList()
+        
+        fun submitList(list: List<MealEntry>) {
+            items = list
+            notifyDataSetChanged()
+        }
+        
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_favorite_meal, parent, false)
+            return ViewHolder(view)
+        }
+        
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+        
+        override fun getItemCount() = items.size
+        
+        inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            fun bind(meal: MealEntry) {
+                val adjustedNutrition = meal.getAdjustedNutrition()
+                
+                itemView.findViewById<android.widget.TextView>(R.id.meal_name).text = meal.name
+                itemView.findViewById<android.widget.TextView>(R.id.meal_nutrition).text = 
+                    "${adjustedNutrition.calories.toInt()} cal, ${adjustedNutrition.carbohydrate.toInt()}g carbs"
+                
+                itemView.setOnClickListener { onMealClicked(meal) }
+
+                val editButton = itemView.findViewById<View>(R.id.edit_favorite_button)
+                val hasComponents = !meal.components.isNullOrEmpty()
+                editButton.visibility = if (hasComponents) View.VISIBLE else View.GONE
+                editButton.setOnClickListener { onEditClicked(meal) }
+
+                itemView.findViewById<View>(R.id.remove_favorite_button).setOnClickListener { 
+                    onRemoveClicked(meal) 
+                }
+            }
+        }
+    }
+    
+    inner class FavoriteFoodsAdapter(
+        private val onFoodClicked: (FoodProduct) -> Unit,
+        private val onRemoveClicked: (FoodProduct) -> Unit
+    ) : RecyclerView.Adapter<FavoriteFoodsAdapter.ViewHolder>() {
+        
+        private var items: List<FoodProduct> = emptyList()
+        
+        fun submitList(list: List<FoodProduct>) {
+            items = list
+            notifyDataSetChanged()
+        }
+        
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_favorite_food, parent, false)
+            return ViewHolder(view)
+        }
+        
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+        
+        override fun getItemCount() = items.size
+        
+        inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            fun bind(food: FoodProduct) {
+                itemView.findViewById<android.widget.TextView>(R.id.food_name).text = food.name
+                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text = food.brand ?: ""
+                itemView.findViewById<android.widget.TextView>(R.id.food_nutrition).text = 
+                    "${food.nutrition.calories.toInt()} cal, ${food.nutrition.carbohydrate.toInt()}g carbs"
+                
+                itemView.setOnClickListener { onFoodClicked(food) }
+                itemView.findViewById<View>(R.id.remove_favorite_button).setOnClickListener { 
+                    onRemoveClicked(food) 
+                }
+            }
+        }
+    }
+    
+
+    inner class CustomFoodsAdapter(
+        private val onFoodClicked: (FoodProduct) -> Unit,
+        private val onEditClicked: (FoodProduct) -> Unit,
+        private val onRemoveClicked: (FoodProduct) -> Unit
+    ) : RecyclerView.Adapter<CustomFoodsAdapter.ViewHolder>() {
+        
+        private var items: List<FoodProduct> = emptyList()
+        
+        fun submitList(list: List<FoodProduct>) {
+            items = list
+            notifyDataSetChanged()
+        }
+        
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_custom_food, parent, false)
+            return ViewHolder(view)
+        }
+        
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+        
+        override fun getItemCount() = items.size
+        
+        inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            fun bind(food: FoodProduct) {
+                itemView.findViewById<android.widget.TextView>(R.id.food_name).text = food.name
+                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text = food.brand ?: ""
+                itemView.findViewById<android.widget.TextView>(R.id.food_nutrition).text = 
+                    "${food.nutrition.calories.toInt()} cal, ${food.nutrition.carbohydrate.toInt()}g carbs"
+                
+                itemView.setOnClickListener { onFoodClicked(food) }
+                itemView.findViewById<View>(R.id.edit_custom_food_button).setOnClickListener { 
+                    onEditClicked(food) 
+                }
+                itemView.findViewById<View>(R.id.remove_custom_food_button).setOnClickListener { 
+                    onRemoveClicked(food) 
+                }
+            }
+        }
+    }
+
+    inner class MealComponentsAdapter(
+        private val onItemClicked: (Int, MealComponent) -> Unit,
+        private val onRemoveClicked: (Int, MealComponent) -> Unit
+    ) : RecyclerView.Adapter<MealComponentsAdapter.ViewHolder>() {
+
+        private var items: List<MealComponent> = emptyList()
+
+        fun submitList(list: List<MealComponent>) {
+            items = list
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_meal_component, parent, false)
+            return ViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            holder.bind(items[position], position)
+        }
+
+        override fun getItemCount() = items.size
+
+        inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            fun bind(component: MealComponent, position: Int) {
+                itemView.findViewById<android.widget.TextView>(R.id.component_name).text = component.name
+                itemView.findViewById<android.widget.TextView>(R.id.component_quantity).text = component.quantityUnit
+                itemView.findViewById<android.widget.TextView>(R.id.component_nutrition).text = 
+                    "${component.nutrition.calories.toInt()} cal, ${component.nutrition.carbohydrate.toInt()}g carbs"
+
+                itemView.setOnClickListener { onItemClicked(position, component) }
+                itemView.findViewById<View>(R.id.remove_component_button).setOnClickListener {
+                    onRemoveClicked(position, component)
+                }
+            }
+        }
+    }
+    
+    inner class RecentMealsAdapter(
+        private val onMealClicked: (MealEntry) -> Unit,
+        private val onEditClicked: (MealEntry) -> Unit
+    ) : RecyclerView.Adapter<RecentMealsAdapter.ViewHolder>() {
+        
+        private var items: List<MealEntry> = emptyList()
+        
+        fun submitList(list: List<MealEntry>) {
+            items = list
+            notifyDataSetChanged()
+        }
+        
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_recent_meal, parent, false)
+            return ViewHolder(view)
+        }
+        
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+        
+        override fun getItemCount() = items.size
+        
+        inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            fun bind(meal: MealEntry) {
+                val adjustedNutrition = meal.getAdjustedNutrition()
+                
+                itemView.findViewById<android.widget.TextView>(R.id.meal_name).text = meal.name
+                itemView.findViewById<android.widget.TextView>(R.id.meal_nutrition).text = 
+                    "${adjustedNutrition.calories.toInt()} cal, ${adjustedNutrition.carbohydrate.toInt()}g carbs"
+                
+                // Format time
+                val timeFormat = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+                itemView.findViewById<android.widget.TextView>(R.id.meal_time).text = 
+                    timeFormat.format(Date(meal.timestamp))
+                
+                // Show insulin info if present
+                val insulinText = itemView.findViewById<android.widget.TextView>(R.id.meal_insulin)
+                val insulinEntries = meal.insulinEntries
+                if (!insulinEntries.isNullOrEmpty()) {
+                    val insulinSummary = insulinEntries.joinToString(" + ") { entry ->
+                        "${String.format(Locale.US, "%.1f", entry.units)}U ${entry.insulinType}"
+                    }
+                    insulinText.text = "💉 $insulinSummary"
+                    insulinText.visibility = View.VISIBLE
+                } else {
+                    insulinText.visibility = View.GONE
+                }
+                
+                itemView.setOnClickListener { onMealClicked(meal) }
+                itemView.findViewById<View>(R.id.edit_button).setOnClickListener { 
+                    onEditClicked(meal) 
+                }
+            }
+        }
+    }
+}

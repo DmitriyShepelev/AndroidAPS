@@ -36,6 +36,11 @@ import app.aaps.plugins.sync.xdrip.DataSyncSelectorXdripImpl
 import app.aaps.plugins.sync.xdrip.XdripFragment
 import app.aaps.plugins.sync.xdrip.XdripPlugin
 import app.aaps.plugins.sync.xdrip.workers.XdripDataSyncWorker
+import app.aaps.plugins.sync.samsunghealth.SamsungHealthFragment
+import app.aaps.plugins.sync.samsunghealth.workers.SamsungHealthDataSyncWorker
+import app.aaps.plugins.sync.samsunghealth.interfaces.SamsungHealthSDKInterface
+import app.aaps.plugins.sync.samsunghealth.impl.SamsungHealthSDKImpl
+import app.aaps.plugins.sync.meallogger.MealLoggerFragment
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -77,6 +82,12 @@ abstract class SyncModule {
     @ContributesAndroidInjector abstract fun contributesWearDataReceiver(): WearDataReceiver
     @ContributesAndroidInjector abstract fun contributesWatchUpdaterService(): DataLayerListenerServiceMobile
     @ContributesAndroidInjector abstract fun contributesCustomWatchfaceInfosActivity(): CwfInfosActivity
+    @ContributesAndroidInjector abstract fun contributesSamsungHealthFragment(): SamsungHealthFragment
+    @ContributesAndroidInjector abstract fun contributesSamsungHealthDataSyncWorker(): SamsungHealthDataSyncWorker
+    @ContributesAndroidInjector abstract fun contributesMealLoggerFragment(): MealLoggerFragment
+
+    @Binds
+    abstract fun bindSamsungHealthSDKInterface(impl: SamsungHealthSDKImpl): SamsungHealthSDKInterface
 
     @Module
     open class Provide {

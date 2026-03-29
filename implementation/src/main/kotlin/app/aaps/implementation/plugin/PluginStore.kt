@@ -19,12 +19,15 @@ import app.aaps.core.interfaces.smoothing.Smoothing
 import app.aaps.core.interfaces.source.BgSource
 import app.aaps.core.interfaces.sync.NsClient
 import app.aaps.core.interfaces.sync.Sync
+import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.core.keys.StringKey
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class PluginStore @Inject constructor(
-    private val aapsLogger: AAPSLogger
+    private val aapsLogger: AAPSLogger,
+    private val sp: SP
 ) : ActivePlugin {
 
     lateinit var plugins: List<@JvmSuppressWildcards PluginBase>
@@ -222,6 +225,14 @@ class PluginStore @Inject constructor(
     override val activeSyncs: ArrayList<Sync>
         get() = getSpecificPluginsList(PluginType.SYNC) as ArrayList<Sync>
 
-    override fun getPluginsList(): ArrayList<PluginBase> = ArrayList(plugins)
+    override fun getPluginsList(): ArrayList<PluginBase> {
+        val pluginOrder = sp.getString(StringKey.PluginOrder.key, "")
+        if (pluginOrder.isBlank()) return ArrayList(plugins)
+
+        val orderMap = pluginOrder.split(",").mapIndexed { index, name -> name to index }.toMap()
+
+        val sortedPlugins = plugins.sortedBy { orderMap[it.javaClass.simpleName] ?: Int.MAX_VALUE }
+        return ArrayList(sortedPlugins)
+    }
 
 }

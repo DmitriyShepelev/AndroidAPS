@@ -112,4 +112,111 @@ enum class BooleanKey(
     WearCustomWatchfaceAuthorization(key = "wear_custom_watchface_autorization", defaultValue = false),
     WearNotifyOnSmb(key = "wear_notifySMB", defaultValue = true),
     WearBroadcastData(key = "wear_broadcast_data", defaultValue = false),
+
+    // Samsung Health
+    SamsungHealthAutoUploadEnabled(
+        key = "samsung_health_auto_upload_enabled",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadSteps(
+        key = "samsung_health_upload_steps",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadHeartRate(
+        key = "samsung_health_upload_heart_rate",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadSleep(
+        key = "samsung_health_upload_sleep",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadExercise(
+        key = "samsung_health_upload_exercise",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadBloodPressure(
+        key = "samsung_health_upload_blood_pressure",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadBloodGlucose(
+        key = "samsung_health_upload_blood_glucose",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadOxygenSaturation(
+        key = "samsung_health_upload_oxygen_saturation",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadBodyComposition(
+        key = "samsung_health_upload_body_composition",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadWater(
+        key = "samsung_health_upload_water",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadBodyTemperature(
+        key = "samsung_health_upload_body_temperature",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadSkinTemperature(
+        key = "samsung_health_upload_skin_temperature",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadFloorsClimbed(
+        key = "samsung_health_upload_floors_climbed",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadExerciseLocation(
+        key = "samsung_health_upload_exercise_location",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
+    SamsungHealthUploadUserProfile(
+        key = "samsung_health_upload_user_profile",
+        defaultValue = false,
+        showInApsMode = true,
+        showInNsClientMode = true,
+        showInPumpControlMode = true
+    ),
 }

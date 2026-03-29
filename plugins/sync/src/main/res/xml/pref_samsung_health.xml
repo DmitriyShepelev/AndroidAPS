@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        android:title="@string/samsung_health_sync_settings"
+        android:key="samsung_health_sync_settings_category">
+
+        <SwitchPreference
+            android:key="samsung_health_auto_upload_enabled"
+            android:title="@string/samsung_health_auto_sync"
+            android:summary="@string/samsung_health_auto_sync_summary"
+            android:defaultValue="false" />
+
+        <EditTextPreference
+            android:key="@string/key_samsung_health_sync_interval"
+            android:title="@string/samsung_health_sync_interval"
+            android:summary="@string/samsung_health_sync_interval_summary"
+            android:inputType="number"
+            android:defaultValue="5"
+            android:dependency="samsung_health_auto_upload_enabled" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:title="@string/samsung_health_data_types"
+        android:key="samsung_health_data_types_category" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_steps"
+        android:title="@string/samsung_health_steps"
+        android:summary="@string/samsung_health_steps_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_heart_rate"
+        android:title="@string/samsung_health_heart_rate"
+        android:summary="@string/samsung_health_heart_rate_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_sleep"
+        android:title="@string/samsung_health_sleep"
+        android:summary="@string/samsung_health_sleep_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_exercise"
+        android:title="@string/samsung_health_exercise"
+        android:summary="@string/samsung_health_exercise_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_blood_pressure"
+        android:title="@string/samsung_health_blood_pressure"
+        android:summary="@string/samsung_health_blood_pressure_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_blood_glucose"
+        android:title="@string/samsung_health_blood_glucose"
+        android:summary="@string/samsung_health_blood_glucose_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_oxygen_saturation"
+        android:title="@string/samsung_health_oxygen_saturation"
+        android:summary="@string/samsung_health_oxygen_saturation_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_body_composition"
+        android:title="@string/samsung_health_body_composition"
+        android:summary="@string/samsung_health_body_composition_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_water"
+        android:title="@string/samsung_health_water"
+        android:summary="@string/samsung_health_water_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_body_temperature"
+        android:title="@string/samsung_health_body_temperature"
+        android:summary="@string/samsung_health_body_temperature_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_skin_temperature"
+        android:title="@string/samsung_health_skin_temperature"
+        android:summary="@string/samsung_health_skin_temperature_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_floors_climbed"
+        android:title="@string/samsung_health_floors_climbed"
+        android:summary="@string/samsung_health_floors_climbed_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_exercise_location"
+        android:title="@string/samsung_health_exercise_location"
+        android:summary="@string/samsung_health_exercise_location_summary"
+        android:defaultValue="false" />
+
+    <SwitchPreference
+        android:key="@string/key_samsung_health_upload_user_profile"
+        android:title="@string/samsung_health_user_profile"
+        android:summary="@string/samsung_health_user_profile_summary"
+        android:defaultValue="false" />
+
+</PreferenceScreen>

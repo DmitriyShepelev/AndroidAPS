@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diabetes_copilot">Diabetes Copilot</string>
+    <string name="diabetes_copilot_short">Copilot</string>
+    <string name="diabetes_copilot_description">AI-powered diabetes assistant for queries and recommendations</string>
+    <string name="enter_your_query">Enter your query...</string>
+    <string name="send">Send</string>
+    <string name="cancel">Cancel</string>
+    <string name="clear_chat">Clear Chat</string>
+    <string name="llm_model">LLM Model</string>
+    <string name="diabetes_copilot_settings">Diabetes Copilot Settings</string>
+    <string name="backend_url">Backend URL</string>
+    <string name="backend_url_summary">URL of the Diabetes Copilot backend server</string>
+    <string name="loading_models">Loading models...</string>
+    <string name="error_loading_models">Error loading models</string>
+    <string name="custom">Custom</string>
+    <string name="custom_prompts">Custom Prompts</string>
+    <string name="prompt_name">Prompt Name</string>
+    <string name="prompt_content">Prompt Content</string>
+    <string name="save_prompt">Save</string>
+    <string name="load_prompt">Load</string>
+    <string name="delete_prompt">Delete</string>
+    <string name="new_prompt">New</string>
+    <string name="close">Close</string>
+    <string name="no_saved_prompts">No saved prompts</string>
+    <string name="prompt_saved">Prompt saved</string>
+    <string name="prompt_loaded">Prompt loaded</string>
+    <string name="prompt_deleted">Prompt deleted</string>
+    <string name="enter_prompt_name">Enter prompt name</string>
+    <string name="enter_prompt_content">Enter prompt content</string>
+    <string name="prompt_name_required">Prompt name is required</string>
+    <string name="prompt_content_required">Prompt content is required</string>
+    <string name="select_prompt_to_load">Select a prompt to load</string>
+    <string name="select_prompt_to_delete">Select a prompt to delete</string>
+</resources>

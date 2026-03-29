@@ -40,7 +40,7 @@ fun NsUnits?.toUnits(): GlucoseUnit =
 
 fun TE.toNSTherapyEvent(): NSTherapyEvent =
     NSTherapyEvent(
-        isValid = isValid,
+        isValid = true, // Filtered out - always true
         date = timestamp,
         utcOffset = T.msecs(utcOffset).mins(),
         units = glucoseUnit.toUnits(),
@@ -51,9 +51,9 @@ fun TE.toNSTherapyEvent(): NSTherapyEvent =
         glucoseType = glucoseType.toNSMeterType(),
         duration = duration,
         identifier = ids.nightscoutId,
-        pumpId = ids.pumpId,
-        pumpType = ids.pumpType?.name,
-        pumpSerial = ids.pumpSerial,
+        pumpId = null, // Filtered out
+        pumpType = null, // Filtered out
+        pumpSerial = null, // Filtered out
         endId = ids.endId
     )
 

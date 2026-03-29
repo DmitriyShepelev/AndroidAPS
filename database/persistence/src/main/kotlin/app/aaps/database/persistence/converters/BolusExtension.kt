@@ -17,7 +17,8 @@ fun Bolus.fromDb(): BS =
         notes = this.notes,
         isBasalInsulin = this.isBasalInsulin,
         icfg = this.insulinConfiguration?.fromDb(),
-        ids = this.interfaceIDs.fromDb()
+        ids = this.interfaceIDs.fromDb(),
+        accountInLoop = this.accountInLoop
     )
 
 fun BS.toDb(): Bolus =
@@ -34,7 +35,8 @@ fun BS.toDb(): Bolus =
         notes = this.notes,
         isBasalInsulin = this.isBasalInsulin,
         insulinConfiguration = this.icfg?.toDb(),
-        interfaceIDs_backing = this.ids.toDb()
+        interfaceIDs_backing = this.ids.toDb(),
+        accountInLoop = this.accountInLoop
     )
 
 fun Bolus.Type.fromDb(): BS.Type =

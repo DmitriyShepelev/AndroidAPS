@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.nsclientV3
 
+import app.aaps.core.data.model.SourceSensor
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -367,6 +368,13 @@ class DataSyncSelectorV3 @Inject constructor(
             persistenceLayer.getNextSyncElementGlucoseValue(startId).blockingGet()?.let { gv ->
                 if (bgUploadEnabled) {
                     when {
+                        // Skip prediction glucose values - do not upload to Nightscout
+                        gv.first.sourceSensor == SourceSensor.IOB_PREDICTION ||
+                        gv.first.sourceSensor == SourceSensor.COB_PREDICTION ||
+                        gv.first.sourceSensor == SourceSensor.A_COB_PREDICTION ||
+                        gv.first.sourceSensor == SourceSensor.UAM_PREDICTION ||
+                        gv.first.sourceSensor == SourceSensor.ZT_PREDICTION ->
+                            aapsLogger.info(LTag.NSCLIENT, "Ignoring prediction GlucoseValue. Source: ${gv.first.sourceSensor} ID: ${gv.second.id}")
                         // new record with existing NS id => must be coming from NS => ignore
                         gv.first.id == gv.second.id && gv.first.ids.nightscoutId != null ->
                             aapsLogger.info(LTag.NSCLIENT, "Ignoring GlucoseValue. Loaded from NS: ${gv.second.id} ")

@@ -41,23 +41,11 @@
         app:contentInsetEndWithActions="48dp"
         app:contentInsetStartWithNavigation="48dp">
 
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/tabs_normal"
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/tabs_recycler"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@android:color/transparent"
-
-            app:tabMode="scrollable" />
-
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/tabs_compact"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@android:color/transparent"
-            app:tabMinWidth="0dp"
-            app:tabMode="scrollable"
-
-            app:tabPadding="0dp" />
+            android:scrollbars="none" />
 
     </com.google.android.material.appbar.MaterialToolbar>
 

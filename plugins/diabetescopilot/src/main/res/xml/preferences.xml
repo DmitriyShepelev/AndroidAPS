@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <androidx.preference.PreferenceCategory
+        app:title="@string/diabetes_copilot_settings">
+
+        <androidx.preference.EditTextPreference
+            app:key="diabetes_copilot_backend_url"
+            app:title="@string/backend_url"
+            app:summary="@string/backend_url_summary"
+            app:defaultValue="https://your-backend.example.com"
+            app:persistent="true" />
+
+        <androidx.preference.ListPreference
+            app:key="diabetes_copilot_llm_model"
+            app:title="@string/llm_model"
+            app:summary="%s"
+            app:defaultValue="gpt-5-mini"
+            app:persistent="true" />
+
+    </androidx.preference.PreferenceCategory>
+
+</androidx.preference.PreferenceScreen>

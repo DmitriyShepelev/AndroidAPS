@@ -16,6 +16,7 @@ enum class LTag(val tag: String, val defaultValue: Boolean = true, val requiresR
     GLUCOSE("GLUCOSE", defaultValue = false),
     HTTP("HTTP"),
     LOCATION("LOCATION"),
+    MEALLOGGER("MEALLOGGER"),
     NOTIFICATION("NOTIFICATION"),
     NSCLIENT("NSCLIENT"),
     OHUPLOADER("OHUPLOADER"),

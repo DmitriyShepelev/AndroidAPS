@@ -28,7 +28,7 @@ fun NSTemporaryBasal.Type?.toType(): TB.Type =
 fun TB.toNSTemporaryBasal(profile: Profile): NSTemporaryBasal =
     NSTemporaryBasal(
         eventType = EventType.TEMPORARY_BASAL,
-        isValid = isValid,
+        isValid = true, // Filtered out - always true
         date = timestamp,
         utcOffset = T.msecs(utcOffset).mins(),
         type = type.toType(),
@@ -38,9 +38,9 @@ fun TB.toNSTemporaryBasal(profile: Profile): NSTemporaryBasal =
         percent = if (!isAbsolute) rate - 100 else null,
         duration = duration,
         identifier = ids.nightscoutId,
-        pumpId = ids.pumpId,
-        pumpType = ids.pumpType?.name,
-        pumpSerial = ids.pumpSerial,
+        pumpId = null, // Filtered out
+        pumpType = null, // Filtered out
+        pumpSerial = null, // Filtered out
         endId = ids.endId
     )
 

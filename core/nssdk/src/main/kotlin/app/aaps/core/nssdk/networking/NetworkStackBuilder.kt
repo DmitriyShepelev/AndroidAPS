@@ -99,11 +99,18 @@ internal object NetworkStackBuilder {
         JsonDeserializer<JSONObject?> { json, _, _ ->
             JSONObject(json.asJsonObject.toString())
         }
+    
+    private val serializer: com.google.gson.JsonSerializer<JSONObject?> =
+        com.google.gson.JsonSerializer<JSONObject?> { src, _, _ ->
+            if (src != null) com.google.gson.JsonParser.parseString(src.toString()) else null
+        }
+    
     private fun provideGson(): Gson = GsonBuilder().also {
         it.registerTypeAdapter(JSONObject::class.java, deserializer)
+        it.registerTypeAdapter(JSONObject::class.java, serializer)
     }.create()
 
     private const val OK_HTTP_CACHE_SIZE = 10L * 1024 * 1024
-    private const val OK_HTTP_READ_TIMEOUT = 60L * 1000
-    private const val OK_HTTP_WRITE_TIMEOUT = 60L * 1000
+    private const val OK_HTTP_READ_TIMEOUT = 120L * 1000
+    private const val OK_HTTP_WRITE_TIMEOUT = 120L * 1000
 }

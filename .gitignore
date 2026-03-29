@@ -1,6 +1,7 @@
 *.iml
 .gradle
 /local.properties
+/local-signing.properties
 .DS_Store
 */jacoco.exec
 */output-metadata.json
