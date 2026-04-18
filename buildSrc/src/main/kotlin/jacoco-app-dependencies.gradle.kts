@@ -15,55 +15,8 @@ plugins {
     id("jacoco")
 }
 
-private val limits = mutableMapOf(
-    "instruction" to 0.0,
-    "branch"      to 0.0,
-    "line"        to 0.0,
-    "complexity"  to 0.0,
-    "method"      to 0.0,
-    "class"       to 0.0
-)
-
-extra.set("limits", limits)
-
-dependencies {
-    "implementation"("org.jacoco:org.jacoco.core:${Versions.jacoco}")
-}
-
-project.afterEvaluate {
-    val buildTypes = android.buildTypes.map { type -> type.name }
-    var productFlavors = android.productFlavors.map { flavor -> flavor.name }
-
-    if (productFlavors.isEmpty()) {
-        productFlavors = productFlavors + ""
-    }
-
-    productFlavors.forEach { flavorName ->
-        buildTypes.forEach { buildTypeName ->
-            val sourceName: String
-            val sourcePath: String
-
-            if (flavorName.isEmpty()) {
-                sourceName = buildTypeName
-                sourcePath = buildTypeName
-            } else {
-                sourceName = "${flavorName}${buildTypeName.replaceFirstChar(Char::titlecase)}"
-                sourcePath = "${flavorName}/${buildTypeName}"
-            }
-
-            val testTaskName = "test${sourceName.replaceFirstChar(Char::titlecase)}UnitTest"
-            //println("Task -> $testTaskName")
-
-            registerCodeCoverageTask(
-                testTaskName = testTaskName,
-                sourceName = sourceName,
-                sourcePath = sourcePath,
-                flavorName = flavorName,
-                buildTypeName = buildTypeName
-            )
-        }
-    }
-}
+private val coverageEnabled = project.hasProperty("coverage") ||
+    gradle.startParameter.taskNames.any { it.contains("jacoco", ignoreCase = true) || it.contains("coverage", ignoreCase = true) }
 
 val excludedFiles = mutableSetOf(
     // data binding
@@ -203,5 +156,53 @@ fun File.extractTestsCoveredByType(): Map<String, Double> {
         val percentage = ((covered / (covered + missed)) * 10000.0).roundToInt() / 100.0
 
         Pair(type, percentage)
+    }
+}
+
+// Only run expensive configuration when coverage is requested
+if (coverageEnabled) {
+    val limits = mutableMapOf(
+        "instruction" to 0.0,
+        "branch"      to 0.0,
+        "line"        to 0.0,
+        "complexity"  to 0.0,
+        "method"      to 0.0,
+        "class"       to 0.0
+    )
+
+    extra.set("limits", limits)
+
+    project.afterEvaluate {
+        val buildTypes = android.buildTypes.map { type -> type.name }
+        var productFlavors = android.productFlavors.map { flavor -> flavor.name }
+
+        if (productFlavors.isEmpty()) {
+            productFlavors = productFlavors + ""
+        }
+
+        productFlavors.forEach { flavorName ->
+            buildTypes.forEach { buildTypeName ->
+                val sourceName: String
+                val sourcePath: String
+
+                if (flavorName.isEmpty()) {
+                    sourceName = buildTypeName
+                    sourcePath = buildTypeName
+                } else {
+                    sourceName = "${flavorName}${buildTypeName.replaceFirstChar(Char::titlecase)}"
+                    sourcePath = "${flavorName}/${buildTypeName}"
+                }
+
+                val testTaskName = "test${sourceName.replaceFirstChar(Char::titlecase)}UnitTest"
+
+                registerCodeCoverageTask(
+                    testTaskName = testTaskName,
+                    sourceName = sourceName,
+                    sourcePath = sourcePath,
+                    flavorName = flavorName,
+                    buildTypeName = buildTypeName
+                )
+            }
+        }
     }
 }

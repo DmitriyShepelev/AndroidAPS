@@ -53,7 +53,7 @@ android {
     android {
         buildTypes {
             debug {
-                enableUnitTestCoverage = true
+                enableUnitTestCoverage = project.hasProperty("coverage")
                 // Disable androidTest coverage, since it performs offline coverage
                 // instrumentation and that causes online (JavaAgent) instrumentation
                 // to fail in this project.

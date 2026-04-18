@@ -22,9 +22,9 @@ buildscript {
 }
 
 plugins {
-    alias(libs.plugins.klint)
+    alias(libs.plugins.klint) apply false
     alias(libs.plugins.moduleDependencyGraph)
-    alias(libs.plugins.ksp)
+    alias(libs.plugins.ksp) apply false
 }
 
 allprojects {
@@ -45,25 +45,20 @@ allprojects {
         }
     }
     
-    // Use afterEvaluate only when necessary
-    afterEvaluate {
-        tasks.withType<JavaCompile>().configureEach {
-            options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:unchecked"))
-        }
+    tasks.withType<JavaCompile>().configureEach {
+        options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:unchecked"))
     }
 
-    apply(plugin = "org.jlleitschuh.gradle.ktlint")
-    apply(plugin = "jacoco")
-    
-    // Disable ktlint and jacoco from running automatically during builds
-    // Run them explicitly when needed: ./gradlew ktlintCheck jacocoTestReport
-    tasks.matching { it.name.startsWith("ktlint") }.configureEach {
-        enabled = gradle.startParameter.taskNames.any { it.contains("ktlint", ignoreCase = true) }
+    // Only load ktlint when explicitly requested via -PenableKtlint or running ktlint tasks
+    if (project.hasProperty("enableKtlint") || gradle.startParameter.taskNames.any { it.contains("ktlint", ignoreCase = true) }) {
+        apply(plugin = "org.jlleitschuh.gradle.ktlint")
     }
 }
 
-// Setup all reports aggregation
-apply(from = "jacoco_aggregation.gradle.kts")
+// Only load jacoco aggregation when coverage is requested
+if (project.hasProperty("coverage") || gradle.startParameter.taskNames.any { it.contains("jacoco", ignoreCase = true) || it.contains("coverage", ignoreCase = true) }) {
+    apply(from = "jacoco_aggregation.gradle.kts")
+}
 
 tasks.register<Delete>("clean").configure {
     delete(rootProject.layout.buildDirectory)
