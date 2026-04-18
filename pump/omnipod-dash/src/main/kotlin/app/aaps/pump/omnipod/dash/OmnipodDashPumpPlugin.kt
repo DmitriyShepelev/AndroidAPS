@@ -54,6 +54,7 @@ import app.aaps.pump.omnipod.common.queue.command.CommandSilenceAlerts
 import app.aaps.pump.omnipod.common.queue.command.CommandUpdateAlertConfiguration
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManager
 import app.aaps.pump.omnipod.dash.driver.pod.definition.ActivationProgress
+import app.aaps.pump.omnipod.dash.driver.pod.definition.AlarmType
 import app.aaps.pump.omnipod.dash.driver.pod.definition.AlertConfiguration
 import app.aaps.pump.omnipod.dash.driver.pod.definition.AlertTrigger
 import app.aaps.pump.omnipod.dash.driver.pod.definition.AlertType
@@ -381,6 +382,11 @@ class OmnipodDashPumpPlugin @Inject constructor(
                     )
                     podStateManager.alarmSynced = true
                 }
+            }
+            if (podStateManager.alarmType == AlarmType.ALARM_PUMP_EXPIRED) {
+                aapsLogger.info(LTag.PUMP, "Pod expired, auto-resetting pod state")
+                podStateManager.reset()
+                rxBus.send(EventDismissNotification(Notification.OMNIPOD_POD_FAULT))
             }
         }
         Completable.complete()
