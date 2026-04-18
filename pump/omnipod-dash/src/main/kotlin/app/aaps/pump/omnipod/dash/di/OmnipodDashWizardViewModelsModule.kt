@@ -5,14 +5,12 @@ import app.aaps.pump.omnipod.common.di.OmnipodPluginQualifier
 import app.aaps.pump.omnipod.common.di.ViewModelKey
 import app.aaps.pump.omnipod.common.ui.wizard.activation.viewmodel.action.InitializePodViewModel
 import app.aaps.pump.omnipod.common.ui.wizard.activation.viewmodel.action.InsertCannulaViewModel
-import app.aaps.pump.omnipod.common.ui.wizard.activation.viewmodel.info.AttachPodViewModel
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.viewmodel.action.DeactivatePodViewModel
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.viewmodel.info.PodDeactivatedViewModel
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.viewmodel.info.PodDiscardedViewModel
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.viewmodel.info.StartPodDeactivationViewModel
 import app.aaps.pump.omnipod.dash.ui.wizard.activation.viewmodel.action.DashInitializePodViewModel
 import app.aaps.pump.omnipod.dash.ui.wizard.activation.viewmodel.action.DashInsertCannulaViewModel
-import app.aaps.pump.omnipod.dash.ui.wizard.activation.viewmodel.info.DashAttachPodViewModel
 import app.aaps.pump.omnipod.dash.ui.wizard.deactivation.viewmodel.action.DashDeactivatePodViewModel
 import app.aaps.pump.omnipod.dash.ui.wizard.deactivation.viewmodel.info.DashPodDeactivatedViewModel
 import app.aaps.pump.omnipod.dash.ui.wizard.deactivation.viewmodel.info.DashPodDiscardedViewModel
@@ -33,12 +31,6 @@ abstract class OmnipodDashWizardViewModelsModule {
     @OmnipodPluginQualifier
     @ViewModelKey(InitializePodViewModel::class)
     internal abstract fun initializePodViewModel(viewModel: DashInitializePodViewModel): ViewModel
-
-    @Binds
-    @IntoMap
-    @OmnipodPluginQualifier
-    @ViewModelKey(AttachPodViewModel::class)
-    internal abstract fun attachPodViewModel(viewModel: DashAttachPodViewModel): ViewModel
 
     @Binds
     @IntoMap
