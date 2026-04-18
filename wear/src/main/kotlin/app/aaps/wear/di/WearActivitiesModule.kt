@@ -16,6 +16,7 @@ import app.aaps.wear.interaction.actions.TreatmentActivity
 import app.aaps.wear.interaction.actions.ViewSelectorActivity
 import app.aaps.wear.interaction.actions.WizardActivity
 import app.aaps.wear.interaction.menus.FillMenuActivity
+import app.aaps.wear.interaction.menus.LoopStatusMenuActivity
 import app.aaps.wear.interaction.menus.MainMenuActivity
 import app.aaps.wear.interaction.menus.PreferenceMenuActivity
 import app.aaps.wear.interaction.menus.StatusMenuActivity
@@ -47,6 +48,7 @@ abstract class WearActivitiesModule {
     @ContributesAndroidInjector abstract fun contributesFillMenuActivity(): FillMenuActivity
     @ContributesAndroidInjector abstract fun contributesPreferenceMenuActivity(): PreferenceMenuActivity
     @ContributesAndroidInjector abstract fun contributesMainMenuActivity(): MainMenuActivity
+    @ContributesAndroidInjector abstract fun contributesLoopStatusMenuActivity(): LoopStatusMenuActivity
     @ContributesAndroidInjector abstract fun contributesStatusMenuActivity(): StatusMenuActivity
     @ContributesAndroidInjector abstract fun contributesQuickSnoozeActivity(): QuickSnoozeActivity
     @ContributesAndroidInjector abstract fun contributesLoopStateTimedActivity(): LoopStateTimedActivity

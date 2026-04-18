@@ -516,6 +516,10 @@
             android:exported="true"
             android:label="@string/menu_status" />
         <activity
+            android:name=".interaction.menus.LoopStatusMenuActivity"
+            android:exported="true"
+            android:label="@string/menu_loop_mode" />
+        <activity
             android:name=".interaction.menus.PreferenceMenuActivity"
             android:exported="true"
             android:label="@string/menu_settings" />

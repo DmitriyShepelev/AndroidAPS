@@ -86,6 +86,10 @@
     <string name="menu_status">Status</string>
     <string name="menu_resync">Re-Sync</string>
     <string name="menu_prime_fill">Prime/Fill</string>
+    <string name="menu_loop_mode">Loop Mode</string>
+    <string name="menu_open_loop">Open Loop</string>
+    <string name="menu_lgs">LGS</string>
+    <string name="menu_closed_loop">Closed Loop</string>
     <string name="menu_none">None</string>
     <string name="menu_default">Default</string>
     <string name="menu_menu">Menu</string>
