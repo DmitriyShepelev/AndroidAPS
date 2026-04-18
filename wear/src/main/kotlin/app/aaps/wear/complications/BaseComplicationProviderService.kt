@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.drawable.Icon
+import android.os.Handler
+import android.os.Looper
 import android.support.wearable.complications.ComplicationData
 import android.support.wearable.complications.ComplicationManager
 import android.support.wearable.complications.ComplicationProviderService
@@ -56,6 +58,8 @@ abstract class BaseComplicationProviderService : ComplicationProviderService() {
 
     private var localBroadcastManager: LocalBroadcastManager? = null
     private var messageReceiver: MessageReceiver? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val sinceCheckRunnable = Runnable { performSinceCheck() }
 
     //==============================================================================================
     // ABSTRACT COMPLICATION INTERFACE
@@ -176,7 +180,7 @@ abstract class BaseComplicationProviderService : ComplicationProviderService() {
         localBroadcastManager = LocalBroadcastManager.getInstance(this)
         messageReceiver?.let { localBroadcastManager?.registerReceiver(it, messageFilter) }
         rxBus.send(EventWearToMobile(ActionResendData("BaseComplicationProviderService")))
-        checkIfUpdateNeeded()
+        scheduleSinceCheck()
     }
 
     /*
@@ -249,25 +253,30 @@ abstract class BaseComplicationProviderService : ComplicationProviderService() {
         aapsLogger.warn(LTag.WEAR, "onComplicationDeactivated(): $complicationId")
         persistence.removeFromSet(Persistence.KEY_COMPLICATIONS, "complication_$complicationId")
         messageReceiver?.let { localBroadcastManager?.unregisterReceiver(it) }
-        inevitable.kill(TASK_ID_REFRESH_COMPLICATION)
+        handler.removeCallbacks(sinceCheckRunnable)
     }
 
     //==============================================================================================
     // UPDATE AND REFRESH LOGIC
     //==============================================================================================
     /*
-     * Schedule check for field update
+     * Schedule a periodic check for "since" field updates using Handler instead of
+     * Inevitable to avoid holding a wake lock while waiting. Only schedules if there
+     * are active complications that depend on the "since" field.
      */
-    private fun checkIfUpdateNeeded() {
-        aapsLogger.warn(LTag.WEAR, "Pending check if update needed - " + persistence.getString(Persistence.KEY_COMPLICATIONS, ""))
-        inevitable.task(TASK_ID_REFRESH_COMPLICATION, 15 * Constants.SECOND_IN_MS) {
-            if (wearUtil.isBelowRateLimit("complication-checkIfUpdateNeeded", 5)) {
-                aapsLogger.warn(LTag.WEAR, "Checking if update needed")
-                requestUpdateIfSinceChanged()
-                // We reschedule need for check - to make sure next check will Inevitable go in next 15s
-                checkIfUpdateNeeded()
-            }
+    private fun scheduleSinceCheck() {
+        handler.removeCallbacks(sinceCheckRunnable)
+        if (sinceDependingProviderClasses.isNotEmpty()) {
+            handler.postDelayed(sinceCheckRunnable, Constants.MINUTE_IN_MS)
         }
+    }
+
+    private fun performSinceCheck() {
+        if (wearUtil.isBelowRateLimit("complication-checkIfUpdateNeeded", 5)) {
+            aapsLogger.warn(LTag.WEAR, "Checking if update needed")
+            requestUpdateIfSinceChanged()
+        }
+        scheduleSinceCheck()
     }
 
     /*
@@ -367,14 +376,11 @@ abstract class BaseComplicationProviderService : ComplicationProviderService() {
     private fun updateAll() {
         val complications = persistence.getSetOf(Persistence.KEY_COMPLICATIONS)
         if (complications.isNotEmpty()) {
-            checkIfUpdateNeeded()
+            scheduleSinceCheck()
             // We request all active providers
             requestUpdate(activeProviderClasses)
         }
     }
 
-    companion object {
-
-        private const val TASK_ID_REFRESH_COMPLICATION = "refresh-complication"
-    }
+    companion object
 }
