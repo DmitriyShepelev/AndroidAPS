@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModelProvider
 import app.aaps.pump.omnipod.common.ui.wizard.activation.fragment.action.InitializePodFragment
 import app.aaps.pump.omnipod.common.ui.wizard.activation.fragment.action.InsertCannulaFragment
 import app.aaps.pump.omnipod.common.ui.wizard.activation.fragment.info.AttachPodFragment
-import app.aaps.pump.omnipod.common.ui.wizard.activation.fragment.info.PodActivatedFragment
 import app.aaps.pump.omnipod.common.ui.wizard.activation.fragment.info.StartPodActivationFragment
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.fragment.action.DeactivatePodFragment
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.fragment.info.PodDeactivatedFragment
@@ -51,10 +50,6 @@ abstract class OmnipodWizardModule {
     @FragmentScope
     @ContributesAndroidInjector
     internal abstract fun contributesInsertCannulaFragment(): InsertCannulaFragment
-
-    @FragmentScope
-    @ContributesAndroidInjector
-    internal abstract fun contributesPodActivatedFragment(): PodActivatedFragment
 
     // POD DEACTIVATION
 

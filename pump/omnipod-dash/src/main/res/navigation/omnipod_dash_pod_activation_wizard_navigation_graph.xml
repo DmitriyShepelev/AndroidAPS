@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    app:startDestination="@id/initializePodFragment">
+    <fragment
+        android:id="@+id/initializePodFragment"
+        android:name="app.aaps.pump.omnipod.common.ui.wizard.activation.fragment.action.InitializePodFragment"
+        android:label="InitializePodFragment">
+        <action
+            android:id="@+id/action_initializePodFragment_to_attachPodFragment"
+            app:destination="@id/insertCannulaFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/insertCannulaFragment"
+        android:name="app.aaps.pump.omnipod.common.ui.wizard.activation.fragment.action.InsertCannulaFragment"
+        android:label="InsertCannulaFragment" />
+</navigation>

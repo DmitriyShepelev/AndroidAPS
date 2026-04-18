@@ -19,7 +19,11 @@ abstract class PodActivationWizardActivity : OmnipodWizardActivityBase() {
     }
 
     @IdRes
-    private var startDestination: Int = R.id.startPodActivationFragment
+    protected var startDestination: Int = R.id.startPodActivationFragment
+
+    protected open fun getLongFlowStartDestination(): Int = R.id.startPodActivationFragment
+
+    protected open fun getShortFlowStartDestination(): Int = R.id.attachPodFragment
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,21 +34,23 @@ abstract class PodActivationWizardActivity : OmnipodWizardActivityBase() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
-        startDestination = savedInstanceState?.getInt(KEY_START_DESTINATION, R.id.startPodActivationFragment)
+        startDestination = savedInstanceState?.getInt(KEY_START_DESTINATION, getLongFlowStartDestination())
             ?: if (intent.safeGetSerializableExtra(KEY_TYPE, Type::class.java) == Type.LONG) {
-                R.id.startPodActivationFragment
+                getLongFlowStartDestination()
             } else {
-                R.id.attachPodFragment
+                getShortFlowStartDestination()
             }
 
         setStartDestination(startDestination)
     }
 
+    protected open fun getNavigationGraphId(): Int = R.navigation.omnipod_common_pod_activation_wizard_navigation_graph
+
     private fun setStartDestination(@IdRes startDestination: Int) {
         this.startDestination = startDestination
         val navController = getNavController()
         val navInflater = navController.navInflater
-        val graph = navInflater.inflate(R.navigation.omnipod_common_pod_activation_wizard_navigation_graph)
+        val graph = navInflater.inflate(getNavigationGraphId())
         graph.setStartDestination(startDestination)
         navController.graph = graph
     }
@@ -57,7 +63,7 @@ abstract class PodActivationWizardActivity : OmnipodWizardActivityBase() {
     override fun getTotalDefinedNumberOfSteps(): Int = 4
 
     override fun getActualNumberOfSteps(): Int {
-        if (startDestination == R.id.attachPodFragment) {
+        if (startDestination == getShortFlowStartDestination()) {
             return 2
         }
         return 4
