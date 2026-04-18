@@ -35,16 +35,11 @@ import app.aaps.core.objects.constraints.ConstraintObject
 import app.aaps.implementation.queue.commands.CommandBolus
 import app.aaps.implementation.queue.commands.CommandCancelExtendedBolus
 import app.aaps.implementation.queue.commands.CommandCancelTempBasal
-import app.aaps.implementation.queue.commands.CommandClearAlarms
 import app.aaps.implementation.queue.commands.CommandCustomCommand
-import app.aaps.implementation.queue.commands.CommandDeactivate
 import app.aaps.implementation.queue.commands.CommandExtendedBolus
-import app.aaps.implementation.queue.commands.CommandLoadEvents
-import app.aaps.implementation.queue.commands.CommandLoadHistory
 import app.aaps.implementation.queue.commands.CommandReadStatus
 import app.aaps.implementation.queue.commands.CommandSMBBolus
 import app.aaps.implementation.queue.commands.CommandTempBasalPercent
-import app.aaps.implementation.queue.commands.CommandUpdateTime
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
 import com.google.common.util.concurrent.ListenableFuture
@@ -142,32 +137,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
                 it.rh = rh
                 it.activePlugin = activePlugin
             }
-            if (it is CommandLoadHistory) {
-                it.aapsLogger = aapsLogger
-                it.rh = rh
-                it.activePlugin = activePlugin
-            }
-            if (it is CommandLoadEvents) {
-                it.aapsLogger = aapsLogger
-                it.rh = rh
-                it.activePlugin = activePlugin
-            }
             if (it is CommandReadStatus) {
-                it.aapsLogger = aapsLogger
-                it.rh = rh
-                it.activePlugin = activePlugin
-            }
-            if (it is CommandClearAlarms) {
-                it.aapsLogger = aapsLogger
-                it.rh = rh
-                it.activePlugin = activePlugin
-            }
-            if (it is CommandDeactivate) {
-                it.aapsLogger = aapsLogger
-                it.rh = rh
-                it.activePlugin = activePlugin
-            }
-            if (it is CommandUpdateTime) {
                 it.aapsLogger = aapsLogger
                 it.rh = rh
                 it.activePlugin = activePlugin
@@ -311,26 +281,6 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
         //        commandQueue.setProfile(validProfile, null)
         //        assertThat(commandQueue.size()).isEqualTo(3)
 
-        // add loadHistory
-        commandQueue.loadHistory(0.toByte(), null)
-        assertThat(commandQueue.size()).isEqualTo(3)
-
-        // add loadEvents
-        commandQueue.loadEvents(null)
-        assertThat(commandQueue.size()).isEqualTo(4)
-
-        // add clearAlarms
-        commandQueue.clearAlarms(null)
-        assertThat(commandQueue.size()).isEqualTo(5)
-
-        // add deactivate
-        commandQueue.deactivate(null)
-        assertThat(commandQueue.size()).isEqualTo(6)
-
-        // add updateTime
-        commandQueue.updateTime(null)
-        assertThat(commandQueue.size()).isEqualTo(7)
-
         commandQueue.clear()
         commandQueue.tempBasalAbsolute(0.0, 30, true, validProfile, PumpSync.TemporaryBasalType.NORMAL, null)
         commandQueue.pickup()
@@ -416,86 +366,6 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun isSetUserOptionsCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.setUserOptions(null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.SET_USER_SETTINGS)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-        // next should be ignored
-        commandQueue.setUserOptions(null)
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
-    fun isLoadEventsCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.loadEvents(null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.LOAD_EVENTS)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-        // next should be ignored
-        commandQueue.loadEvents(null)
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
-    fun isClearAlarmsCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.clearAlarms(null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.CLEAR_ALARMS)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-        // next should be ignored
-        commandQueue.clearAlarms(null)
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
-    fun isDeactivateCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.deactivate(null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.DEACTIVATE)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-        // next should be ignored
-        commandQueue.deactivate(null)
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
-    fun isUpdateTimeCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.updateTime(null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.UPDATE_TIME)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-        // next should be ignored
-        commandQueue.updateTime(null)
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
     fun isLoadTDDsCommandInQueue() {
         // given
         assertThat(commandQueue.size()).isEqualTo(0)
@@ -507,22 +377,6 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
         assertThat(commandQueue.size()).isEqualTo(1)
         // next should be ignored
         commandQueue.loadTDDs(null)
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
-    fun isLoadHistoryCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.loadHistory(0, null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.LOAD_HISTORY)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-        // next should be ignored
-        commandQueue.loadHistory(0, null)
         assertThat(commandQueue.size()).isEqualTo(1)
     }
 
@@ -560,45 +414,6 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
         })
         assertThat(commandQueue.size()).isEqualTo(1)
         testPumpPlugin.isProfileSet = true
-    }
-
-    @Test
-    fun isStopCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.stopPump(null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.STOP_PUMP)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
-    fun isStarCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.startPump(null)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.START_PUMP)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
-    }
-
-    @Test
-    fun isSetTbrNotificationCommandInQueue() {
-        // given
-        assertThat(commandQueue.size()).isEqualTo(0)
-
-        // when
-        commandQueue.setTBROverNotification(null, true)
-
-        // then
-        assertThat(commandQueue.isLastScheduled(Command.CommandType.INSIGHT_SET_TBR_OVER_ALARM)).isTrue()
-        assertThat(commandQueue.size()).isEqualTo(1)
     }
 
     @Test

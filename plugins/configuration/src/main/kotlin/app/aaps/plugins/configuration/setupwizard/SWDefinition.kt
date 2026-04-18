@@ -17,15 +17,12 @@ import app.aaps.core.interfaces.maintenance.ImportExportPrefs
 import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.profile.ProfileFunction
-import app.aaps.core.interfaces.pump.Medtrum
 import app.aaps.core.interfaces.pump.OmnipodDash
-import app.aaps.core.interfaces.pump.OmnipodEros
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventAAPSDirectorySelected
 import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
-import app.aaps.core.interfaces.rx.events.EventSWRLStatus
 import app.aaps.core.interfaces.rx.events.EventSWSyncStatus
 import app.aaps.core.interfaces.rx.events.EventSWUpdate
 import app.aaps.core.interfaces.sharedPreferences.SP
@@ -322,37 +319,24 @@ class SWDefinition @Inject constructor(
             .add(SWPlugin(injector, this).option(PluginType.PUMP, R.string.configbuilder_pump_description))
             .add(SWBreak(injector))
             .add(SWInfoText(injector).label(R.string.setupwizard_pump_pump_not_initialized).visibility { !isPumpInitialized() })
-            .add( // Omnipod Eros only
-                SWInfoText(injector)
-                    .label(R.string.setupwizard_pump_waiting_for_riley_link_connection)
-                    .visibility { activePlugin.activePump.let { it is OmnipodEros && !it.isRileyLinkReady() } }
-            )
-            .add( // Omnipod Eros only
-                SWEventListener(injector, EventSWRLStatus::class.java)
-                    .label(R.string.setupwizard_pump_riley_link_status)
-                    .visibility { activePlugin.activePump is OmnipodEros })
             .add(SWButton(injector)
                      .text(R.string.readstatus)
                      .action { commandQueue.readStatus(rh.gs(app.aaps.core.ui.R.string.clicked_connect_to_pump), null) }
                      .visibility {
-                         // Hide for Omnipod and Medtrum, because as we don't require a Pod/Patch to be paired in the setup wizard,
+                         // Hide for Omnipod Dash, because as we don't require a Pod to be paired in the setup wizard,
                          // Getting the status might not be possible
-                         activePlugin.activePump !is OmnipodEros && activePlugin.activePump !is OmnipodDash && activePlugin.activePump !is Medtrum
+                         activePlugin.activePump !is OmnipodDash
                      })
             .add(SWEventListener(injector, EventPumpStatusChanged::class.java)
-                     .visibility { activePlugin.activePump !is OmnipodEros && activePlugin.activePump !is OmnipodDash && activePlugin.activePump !is Medtrum })
+                     .visibility { activePlugin.activePump !is OmnipodDash })
             .validator { isPumpInitialized() }
 
     private fun isPumpInitialized(): Boolean {
         val activePump = activePlugin.activePump
 
-        // For Omnipod and Medtrum, activating a Pod/Patch can be done after setup through the pump fragment
-        // For the Eros, consider the pump initialized when a RL has been configured successfully
-        // For all others, consider the pump setup without any extra conditions
+        // For Omnipod Dash, activating a Pod can be done after setup through the pump fragment
         return activePump.isInitialized()
-            || (activePump is OmnipodEros && activePump.isRileyLinkReady())
             || activePump is OmnipodDash
-            || activePump is Medtrum
     }
 
     private val screenAps

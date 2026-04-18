@@ -58,23 +58,14 @@ import app.aaps.implementation.R
 import app.aaps.implementation.queue.commands.CommandBolus
 import app.aaps.implementation.queue.commands.CommandCancelExtendedBolus
 import app.aaps.implementation.queue.commands.CommandCancelTempBasal
-import app.aaps.implementation.queue.commands.CommandClearAlarms
 import app.aaps.implementation.queue.commands.CommandCustomCommand
-import app.aaps.implementation.queue.commands.CommandDeactivate
 import app.aaps.implementation.queue.commands.CommandExtendedBolus
-import app.aaps.implementation.queue.commands.CommandInsightSetTBROverNotification
-import app.aaps.implementation.queue.commands.CommandLoadEvents
-import app.aaps.implementation.queue.commands.CommandLoadHistory
 import app.aaps.implementation.queue.commands.CommandLoadTDDs
 import app.aaps.implementation.queue.commands.CommandReadStatus
 import app.aaps.implementation.queue.commands.CommandSMBBolus
 import app.aaps.implementation.queue.commands.CommandSetProfile
-import app.aaps.implementation.queue.commands.CommandSetUserSettings
-import app.aaps.implementation.queue.commands.CommandStartPump
-import app.aaps.implementation.queue.commands.CommandStopPump
 import app.aaps.implementation.queue.commands.CommandTempBasalAbsolute
 import app.aaps.implementation.queue.commands.CommandTempBasalPercent
-import app.aaps.implementation.queue.commands.CommandUpdateTime
 import dagger.android.HasAndroidInjector
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
@@ -347,21 +338,6 @@ class CommandQueueImplementation @Inject constructor(
         return true
     }
 
-    override fun stopPump(callback: Callback?) {
-        add(CommandStopPump(injector, callback))
-        notifyAboutNewCommand()
-    }
-
-    override fun startPump(callback: Callback?) {
-        add(CommandStartPump(injector, callback))
-        notifyAboutNewCommand()
-    }
-
-    override fun setTBROverNotification(callback: Callback?, enable: Boolean) {
-        add(CommandInsightSetTBROverNotification(injector, enable, callback))
-        notifyAboutNewCommand()
-    }
-
     @Synchronized
     override fun cancelAllBoluses(id: Long?) {
         if (!isRunning(CommandType.BOLUS)) {
@@ -504,34 +480,6 @@ class CommandQueueImplementation @Inject constructor(
     }
 
     // returns true if command is queued
-    override fun loadHistory(type: Byte, callback: Callback?): Boolean {
-        if (isRunning(CommandType.LOAD_HISTORY)) {
-            callback?.result(executingNowError())?.run()
-            return false
-        }
-        // remove all unfinished
-        removeAll(CommandType.LOAD_HISTORY)
-        // add new command to queue
-        add(CommandLoadHistory(injector, type, callback))
-        notifyAboutNewCommand()
-        return true
-    }
-
-    // returns true if command is queued
-    override fun setUserOptions(callback: Callback?): Boolean {
-        if (isRunning(CommandType.SET_USER_SETTINGS)) {
-            callback?.result(executingNowError())?.run()
-            return false
-        }
-        // remove all unfinished
-        removeAll(CommandType.SET_USER_SETTINGS)
-        // add new command to queue
-        add(CommandSetUserSettings(injector, callback))
-        notifyAboutNewCommand()
-        return true
-    }
-
-    // returns true if command is queued
     override fun loadTDDs(callback: Callback?): Boolean {
         if (isRunning(CommandType.LOAD_TDD)) {
             callback?.result(executingNowError())?.run()
@@ -541,60 +489,6 @@ class CommandQueueImplementation @Inject constructor(
         removeAll(CommandType.LOAD_TDD)
         // add new command to queue
         add(CommandLoadTDDs(injector, callback))
-        notifyAboutNewCommand()
-        return true
-    }
-
-    // returns true if command is queued
-    override fun loadEvents(callback: Callback?): Boolean {
-        if (isRunning(CommandType.LOAD_EVENTS)) {
-            callback?.result(executingNowError())?.run()
-            return false
-        }
-        // remove all unfinished
-        removeAll(CommandType.LOAD_EVENTS)
-        // add new command to queue
-        add(CommandLoadEvents(injector, callback))
-        notifyAboutNewCommand()
-        return true
-    }
-
-    // returns true if command is queued
-    override fun clearAlarms(callback: Callback?): Boolean {
-        if (isRunning(CommandType.CLEAR_ALARMS)) {
-            callback?.result(executingNowError())?.run()
-            return false
-        }
-        // remove all unfinished
-        removeAll(CommandType.CLEAR_ALARMS)
-        // add new command to queue
-        add(CommandClearAlarms(injector, callback))
-        notifyAboutNewCommand()
-        return true
-    }
-
-    override fun deactivate(callback: Callback?): Boolean {
-        if (isRunning(CommandType.DEACTIVATE)) {
-            callback?.result(executingNowError())?.run()
-            return false
-        }
-        // remove all unfinished
-        removeAll(CommandType.DEACTIVATE)
-        // add new command to queue
-        add(CommandDeactivate(injector, callback))
-        notifyAboutNewCommand()
-        return true
-    }
-
-    override fun updateTime(callback: Callback?): Boolean {
-        if (isRunning(CommandType.UPDATE_TIME)) {
-            callback?.result(executingNowError())?.run()
-            return false
-        }
-        // remove all unfinished
-        removeAll(CommandType.UPDATE_TIME)
-        // add new command to queue
-        add(CommandUpdateTime(injector, callback))
         notifyAboutNewCommand()
         return true
     }
