@@ -24,7 +24,7 @@ dependencies {
     androidTestImplementationFromCatalog("androidx-uiautomator")
 }
 
-tasks.withType<Test> {
+tasks.withType<Test>().configureEach {
     // use to display stdout in travis
     testLogging {
         // set options for log level LIFECYCLE
@@ -37,9 +37,6 @@ tasks.withType<Test> {
         exceptionFormat = TestExceptionFormat.FULL
         useJUnitPlatform()
     }
-}
-
-tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     forkEvery = 20
 }
