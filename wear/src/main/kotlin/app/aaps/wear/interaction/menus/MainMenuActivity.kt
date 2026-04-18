@@ -33,6 +33,9 @@ class MainMenuActivity : MenuListActivity() {
                 add(MenuItem(R.drawable.ic_treatment, getString(R.string.menu_treatment)))
                 add(MenuItem(R.drawable.ic_temptarget, getString(R.string.menu_tempt)))
                 add(MenuItem(R.drawable.ic_profile, getString(R.string.status_profile_switch)))
+                add(MenuItem(R.drawable.ic_loop_closed_green, getString(R.string.menu_loop_mode)))
+                add(MenuItem(R.drawable.ic_cancel, getString(R.string.menu_deactivate_pod)))
+                add(MenuItem(R.drawable.ic_canula, getString(R.string.menu_activate_pod)))
                 add(MenuItem(R.drawable.ic_settings, getString(R.string.menu_settings)))
                 add(MenuItem(R.drawable.ic_status, getString(R.string.menu_status)))
                 if (sp.getBoolean(R.string.key_prime_fill, false))
@@ -42,6 +45,9 @@ class MainMenuActivity : MenuListActivity() {
 
     override fun doAction(position: String) {
         when (position) {
+            getString(R.string.menu_loop_mode)          -> startActivity(Intent(this, LoopStatusMenuActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+            getString(R.string.menu_deactivate_pod)    -> rxBus.send(EventWearToMobile(EventData.ActionDeactivatePod(System.currentTimeMillis())))
+            getString(R.string.menu_activate_pod)      -> rxBus.send(EventWearToMobile(EventData.ActionActivatePodStart(System.currentTimeMillis())))
             getString(R.string.menu_settings)         -> startActivity(Intent(this, PreferenceMenuActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
             getString(R.string.menu_resync)           -> rxBus.send(EventWearToMobile(ActionResendData("Re-Sync")))
             getString(R.string.status_profile_switch) -> rxBus.send(EventWearToMobile(EventData.ActionProfileSwitchSendInitialData(System.currentTimeMillis())))

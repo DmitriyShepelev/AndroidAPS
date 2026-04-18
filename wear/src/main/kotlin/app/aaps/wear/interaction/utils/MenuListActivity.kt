@@ -59,7 +59,7 @@ abstract class MenuListActivity : DaggerActivity() {
         super.onDestroy()
     }
 
-    private fun updateMenu() {
+    protected fun updateMenu() {
         elements = provideElements()
         val customScrollingLayoutCallback = CustomScrollingLayoutCallback()
         val layoutManager = WearableLinearLayoutManager(this)
