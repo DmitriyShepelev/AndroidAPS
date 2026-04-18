@@ -2,6 +2,7 @@ package app.aaps.pump.omnipod.dash
 
 import android.text.format.DateFormat
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.TE
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.pump.defs.ManufacturerType
 import app.aaps.core.data.pump.defs.PumpDescription
@@ -52,6 +53,8 @@ import app.aaps.pump.omnipod.common.queue.command.CommandPlayTestBeep
 import app.aaps.pump.omnipod.common.queue.command.CommandResumeDelivery
 import app.aaps.pump.omnipod.common.queue.command.CommandSilenceAlerts
 import app.aaps.pump.omnipod.common.queue.command.CommandUpdateAlertConfiguration
+import app.aaps.pump.omnipod.common.queue.command.CommandActivatePodPart1
+import app.aaps.pump.omnipod.common.queue.command.CommandActivatePodPart2
 import app.aaps.pump.omnipod.dash.driver.OmnipodDashManager
 import app.aaps.pump.omnipod.dash.driver.pod.definition.ActivationProgress
 import app.aaps.pump.omnipod.dash.driver.pod.definition.AlertConfiguration
@@ -69,6 +72,8 @@ import app.aaps.pump.omnipod.dash.history.DashHistory
 import app.aaps.pump.omnipod.dash.history.data.BasalValuesRecord
 import app.aaps.pump.omnipod.dash.history.data.BolusRecord
 import app.aaps.pump.omnipod.dash.history.data.BolusType
+import app.aaps.pump.omnipod.dash.history.data.InitialResult
+import app.aaps.pump.omnipod.dash.history.data.ResolvedResult
 import app.aaps.pump.omnipod.dash.history.data.TempBasalRecord
 import app.aaps.pump.omnipod.dash.history.database.DashHistoryDatabase
 import app.aaps.pump.omnipod.dash.ui.OmnipodDashOverviewFragment
@@ -1096,6 +1101,12 @@ class OmnipodDashPumpPlugin @Inject constructor(
             is CommandDeactivatePod            ->
                 deactivatePod()
 
+            is CommandActivatePodPart1        ->
+                activatePodPart1()
+
+            is CommandActivatePodPart2        ->
+                activatePodPart2()
+
             is CommandHandleTimeChange         ->
                 handleTimeChange()
 
@@ -1189,6 +1200,90 @@ class OmnipodDashPumpPlugin @Inject constructor(
             ret.success(false)
         }
         return ret
+    }
+
+    private fun activatePodPart1(): PumpEnactResult {
+        val lowReservoirAlertEnabled = sp.getBoolean(app.aaps.pump.omnipod.common.R.string.key_omnipod_common_low_reservoir_alert_enabled, true)
+        val lowReservoirAlertUnits = sp.getInt(app.aaps.pump.omnipod.common.R.string.key_omnipod_common_low_reservoir_alert_units, 10)
+        val lowReservoirAlertTrigger = if (lowReservoirAlertEnabled) {
+            AlertTrigger.ReservoirVolumeTrigger((lowReservoirAlertUnits * 10).toShort())
+        } else null
+
+        try {
+            omnipodManager.activatePodPart1(lowReservoirAlertTrigger)
+                .ignoreElements()
+                .andThen(podStateManager.updateLowReservoirAlertSettings(lowReservoirAlertEnabled, lowReservoirAlertUnits))
+                .andThen(
+                    history.createRecord(
+                        OmnipodCommandType.INITIALIZE_POD,
+                        initialResult = InitialResult.SENT,
+                        resolveResult = ResolvedResult.SUCCESS,
+                        resolvedAt = System.currentTimeMillis(),
+                    ).ignoreElement()
+                )
+                .blockingAwait()
+            return instantiator.providePumpEnactResult().success(true)
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.PUMP, "Error in Pod activation part 1", e)
+            return instantiator.providePumpEnactResult().success(false).comment(e.message ?: "Pod initialization failed")
+        }
+    }
+
+    private fun activatePodPart2(): PumpEnactResult {
+        val profile = profileFunction.getProfile()
+            ?: return instantiator.providePumpEnactResult().success(false).comment("No profile set")
+        val basalProgram = mapProfileToBasalProgram(profile)
+
+        val expirationReminderEnabled = sp.getBoolean(app.aaps.pump.omnipod.common.R.string.key_omnipod_common_expiration_reminder_enabled, true)
+        val expirationReminderHours = sp.getInt(app.aaps.pump.omnipod.common.R.string.key_omnipod_common_expiration_reminder_hours_before_expiry, 9)
+        val expirationAlarmEnabled = sp.getBoolean(app.aaps.pump.omnipod.common.R.string.key_omnipod_common_expiration_alarm_enabled, true)
+        val expirationAlarmHours = sp.getInt(app.aaps.pump.omnipod.common.R.string.key_omnipod_common_expiration_alarm_hours_before_shutdown, 8)
+
+        val expirationReminderHoursBeforeShutdown = if (expirationReminderEnabled) expirationReminderHours.toLong() else null
+        val expirationAlarmHoursBeforeShutdown = if (expirationAlarmEnabled) expirationAlarmHours.toLong() else null
+
+        try {
+            omnipodManager.activatePodPart2(basalProgram, expirationReminderHoursBeforeShutdown, expirationAlarmHoursBeforeShutdown)
+                .ignoreElements()
+                .andThen(podStateManager.updateExpirationAlertSettings(expirationReminderEnabled, expirationReminderHours, expirationAlarmEnabled, expirationAlarmHours))
+                .andThen(
+                    history.createRecord(
+                        OmnipodCommandType.INSERT_CANNULA,
+                        basalProfileRecord = BasalValuesRecord(profile.getBasalValues().toList()),
+                        initialResult = InitialResult.SENT,
+                        resolveResult = ResolvedResult.SUCCESS,
+                        resolvedAt = System.currentTimeMillis(),
+                    ).ignoreElement()
+                )
+                .blockingAwait()
+
+            podStateManager.basalProgram = basalProgram
+            pumpSync.syncStopTemporaryBasalWithPumpId(
+                timestamp = System.currentTimeMillis(),
+                endPumpId = System.currentTimeMillis(),
+                pumpType = PumpType.OMNIPOD_DASH,
+                pumpSerial = Constants.PUMP_SERIAL_FOR_FAKE_TBR
+            )
+            pumpSync.connectNewPump()
+            pumpSync.insertTherapyEventIfNewWithTimestamp(
+                timestamp = System.currentTimeMillis(),
+                type = TE.Type.CANNULA_CHANGE,
+                pumpType = PumpType.OMNIPOD_DASH,
+                pumpSerial = podStateManager.uniqueId?.toString() ?: "n/a"
+            )
+            pumpSync.insertTherapyEventIfNewWithTimestamp(
+                timestamp = System.currentTimeMillis(),
+                type = TE.Type.INSULIN_CHANGE,
+                pumpType = PumpType.OMNIPOD_DASH,
+                pumpSerial = podStateManager.uniqueId?.toString() ?: "n/a"
+            )
+            rxBus.send(EventDismissNotification(Notification.OMNIPOD_POD_NOT_ATTACHED))
+            fabricPrivacy.logCustom("OmnipodDashPodActivated")
+            return instantiator.providePumpEnactResult().success(true)
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.PUMP, "Error in Pod activation part 2", e)
+            return instantiator.providePumpEnactResult().success(false).comment(e.message ?: "Cannula insertion failed")
+        }
     }
 
     private fun handleTimeChange(): PumpEnactResult {

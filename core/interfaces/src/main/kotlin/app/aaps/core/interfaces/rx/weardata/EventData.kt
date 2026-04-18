@@ -118,6 +118,15 @@ sealed class EventData : Event() {
     data class ActionDeactivatePodConfirmed(val timeStamp: Long) : EventData()
 
     @Serializable
+    data class ActionActivatePodStart(val timeStamp: Long) : EventData()
+
+    @Serializable
+    data class ActionActivatePodPart1(val timeStamp: Long) : EventData()
+
+    @Serializable
+    data class ActionActivatePodPart2(val timeStamp: Long) : EventData()
+
+    @Serializable
     data class LoopStatesRequest(val timeStamp: Long) : EventData()
 
     @Serializable

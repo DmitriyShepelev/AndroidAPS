@@ -250,6 +250,13 @@
     <string name="wear_action_deactivate_pod_success">Pod deactivated successfully</string>
     <string name="wear_action_deactivate_pod_failed">Pod deactivation failed: %1$s</string>
     <string name="wear_action_pod_not_supported_client">AAPSClient does not support pod management</string>
+
+    <string name="wear_action_activate_pod_title">ACTIVATE POD</string>
+    <string name="wear_action_activate_pod_fill_message">Fill the pod with insulin.\nWhen you hear two beeps, press confirm.</string>
+    <string name="wear_action_activate_pod_attach_message">Pod initialized.\nAttach the pod to your body, then press confirm to insert the cannula.</string>
+    <string name="wear_action_activate_pod_success">Pod activated! Cannula inserted and basal delivery started.</string>
+    <string name="wear_action_activate_pod_init_failed">Pod initialization failed: %1$s</string>
+    <string name="wear_action_activate_pod_cannula_failed">Cannula insertion failed: %1$s</string>
     <string name="garmin_request_key">Request Key</string>
     <string name="garmin_request_key_summary">Optional key to secure HTTP communication between Garmin device and AAPS.</string>
 

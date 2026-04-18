@@ -241,6 +241,27 @@ class DataHandlerMobile @Inject constructor(
                            handleDeactivatePodConfirmed()
                        }, fabricPrivacy::logException)
         disposable += rxBus
+            .toObservable(EventData.ActionActivatePodStart::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({
+                           aapsLogger.debug(LTag.WEAR, "ActionActivatePodStart received from ${it.sourceNodeId}")
+                           handleActivatePodStart()
+                       }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventData.ActionActivatePodPart1::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({
+                           aapsLogger.debug(LTag.WEAR, "ActionActivatePodPart1 received from ${it.sourceNodeId}")
+                           handleActivatePodPart1()
+                       }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventData.ActionActivatePodPart2::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({
+                           aapsLogger.debug(LTag.WEAR, "ActionActivatePodPart2 received from ${it.sourceNodeId}")
+                           handleActivatePodPart2()
+                       }, fabricPrivacy::logException)
+        disposable += rxBus
             .toObservable(EventData.ActionTddStatus::class.java)
             .observeOn(aapsSchedulers.io)
             .subscribe {
@@ -1929,6 +1950,65 @@ class DataHandlerMobile @Inject constructor(
                         )
                     } else {
                         sendError(rh.gs(R.string.wear_action_deactivate_pod_failed, result.comment))
+                    }
+                }
+            }
+        )
+    }
+
+    private fun handleActivatePodStart() {
+        if (config.AAPSCLIENT) return sendError(rh.gs(R.string.wear_action_pod_not_supported_client))
+        rxBus.send(
+            EventMobileToWear(
+                EventData.ConfirmAction(
+                    rh.gs(R.string.wear_action_activate_pod_title),
+                    rh.gs(R.string.wear_action_activate_pod_fill_message),
+                    returnCommand = EventData.ActionActivatePodPart1(System.currentTimeMillis())
+                )
+            )
+        )
+    }
+
+    private fun handleActivatePodPart1() {
+        commandQueue.customCommand(
+            app.aaps.pump.omnipod.common.queue.command.CommandActivatePodPart1(),
+            object : Callback() {
+                override fun run() {
+                    if (result.success) {
+                        rxBus.send(
+                            EventMobileToWear(
+                                EventData.ConfirmAction(
+                                    rh.gs(R.string.wear_action_activate_pod_title),
+                                    rh.gs(R.string.wear_action_activate_pod_attach_message),
+                                    returnCommand = EventData.ActionActivatePodPart2(System.currentTimeMillis())
+                                )
+                            )
+                        )
+                    } else {
+                        sendError(rh.gs(R.string.wear_action_activate_pod_init_failed, result.comment))
+                    }
+                }
+            }
+        )
+    }
+
+    private fun handleActivatePodPart2() {
+        commandQueue.customCommand(
+            app.aaps.pump.omnipod.common.queue.command.CommandActivatePodPart2(),
+            object : Callback() {
+                override fun run() {
+                    if (result.success) {
+                        rxBus.send(
+                            EventMobileToWear(
+                                EventData.ConfirmAction(
+                                    rh.gs(R.string.wear_action_activate_pod_title),
+                                    rh.gs(R.string.wear_action_activate_pod_success),
+                                    returnCommand = EventData.Error(System.currentTimeMillis())
+                                )
+                            )
+                        )
+                    } else {
+                        sendError(rh.gs(R.string.wear_action_activate_pod_cannula_failed, result.comment))
                     }
                 }
             }

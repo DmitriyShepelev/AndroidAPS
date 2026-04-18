@@ -97,6 +97,7 @@
     <string name="menu_disconnect_pump">Disconnect Pump</string>
     <string name="menu_reconnect_pump">Reconnect Pump</string>
     <string name="menu_deactivate_pod">Deactivate Pod</string>
+    <string name="menu_activate_pod">Activate Pod</string>
     <string name="menu_none">None</string>
     <string name="menu_default">Default</string>
     <string name="menu_menu">Menu</string>
