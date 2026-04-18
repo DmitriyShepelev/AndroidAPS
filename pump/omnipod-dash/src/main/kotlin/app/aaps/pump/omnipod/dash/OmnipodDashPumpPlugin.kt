@@ -386,7 +386,6 @@ class OmnipodDashPumpPlugin @Inject constructor(
             if (podStateManager.alarmType == AlarmType.ALARM_PUMP_EXPIRED) {
                 aapsLogger.info(LTag.PUMP, "Pod expired, auto-resetting pod state")
                 podStateManager.reset()
-                rxBus.send(EventDismissNotification(Notification.OMNIPOD_POD_FAULT))
             }
         }
         Completable.complete()
