@@ -9,6 +9,11 @@ class DashPodActivationWizardActivity : PodActivationWizardActivity() {
 
     @Inject lateinit var blePreCheck: BlePreCheck
 
+    override fun getLongFlowStartDestination(): Int = app.aaps.pump.omnipod.common.R.id.initializePodFragment
+
+    override fun getActualNumberOfSteps(): Int =
+        if (startDestination == app.aaps.pump.omnipod.common.R.id.attachPodFragment) 2 else 3
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 

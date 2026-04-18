@@ -19,7 +19,9 @@ abstract class PodActivationWizardActivity : OmnipodWizardActivityBase() {
     }
 
     @IdRes
-    private var startDestination: Int = R.id.startPodActivationFragment
+    protected var startDestination: Int = R.id.startPodActivationFragment
+
+    protected open fun getLongFlowStartDestination(): Int = R.id.startPodActivationFragment
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,9 +32,9 @@ abstract class PodActivationWizardActivity : OmnipodWizardActivityBase() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
-        startDestination = savedInstanceState?.getInt(KEY_START_DESTINATION, R.id.startPodActivationFragment)
+        startDestination = savedInstanceState?.getInt(KEY_START_DESTINATION, getLongFlowStartDestination())
             ?: if (intent.safeGetSerializableExtra(KEY_TYPE, Type::class.java) == Type.LONG) {
-                R.id.startPodActivationFragment
+                getLongFlowStartDestination()
             } else {
                 R.id.attachPodFragment
             }
