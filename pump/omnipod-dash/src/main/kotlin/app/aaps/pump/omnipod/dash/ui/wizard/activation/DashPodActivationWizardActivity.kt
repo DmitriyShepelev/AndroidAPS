@@ -16,10 +16,17 @@ class DashPodActivationWizardActivity : PodActivationWizardActivity() {
 
     override fun getShortFlowStartDestination(): Int = app.aaps.pump.omnipod.common.R.id.insertCannulaFragment
 
-    override fun getTotalDefinedNumberOfSteps(): Int = 4
+    override fun getTotalDefinedNumberOfSteps(): Int = 2
 
     override fun getActualNumberOfSteps(): Int =
         if (startDestination == app.aaps.pump.omnipod.common.R.id.insertCannulaFragment) 1 else 2
+
+    // Remap non-contiguous fragment indices (2, 4) to sequential (1, 2)
+    override fun getAdjustedIndex(fragmentIndex: Int): Int = when (fragmentIndex) {
+        2 -> 1  // InitializePodFragment
+        4 -> 2  // InsertCannulaFragment
+        else -> fragmentIndex
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

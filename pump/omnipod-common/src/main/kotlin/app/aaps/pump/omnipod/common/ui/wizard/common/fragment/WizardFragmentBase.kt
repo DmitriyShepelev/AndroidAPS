@@ -79,7 +79,7 @@ abstract class WizardFragmentBase : DaggerFragment() {
         (activity as? OmnipodWizardActivityBase)?.let {
             val numberOfSteps = it.getActualNumberOfSteps()
 
-            val currentFragment = getIndex() - (it.getTotalDefinedNumberOfSteps() - numberOfSteps)
+            val currentFragment = it.getAdjustedIndex(getIndex()) - (it.getTotalDefinedNumberOfSteps() - numberOfSteps)
             val progressPercentage = (currentFragment / numberOfSteps.toDouble() * 100).roundToInt()
 
             progressIndicationBinding.progressIndication.progress = progressPercentage

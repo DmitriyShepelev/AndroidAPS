@@ -41,4 +41,6 @@ abstract class OmnipodWizardActivityBase : TranslatedDaggerAppCompatActivity() {
     abstract fun getTotalDefinedNumberOfSteps(): Int
 
     abstract fun getActualNumberOfSteps(): Int
+
+    open fun getAdjustedIndex(fragmentIndex: Int): Int = fragmentIndex
 }
