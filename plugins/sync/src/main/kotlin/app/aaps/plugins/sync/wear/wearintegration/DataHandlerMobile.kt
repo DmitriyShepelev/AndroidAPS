@@ -227,6 +227,20 @@ class DataHandlerMobile @Inject constructor(
                            handleLoopStateConfirmed(it)
                        }, fabricPrivacy::logException)
         disposable += rxBus
+            .toObservable(EventData.ActionDeactivatePod::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({
+                           aapsLogger.debug(LTag.WEAR, "ActionDeactivatePod received from ${it.sourceNodeId}")
+                           handleDeactivatePod()
+                       }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventData.ActionDeactivatePodConfirmed::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({
+                           aapsLogger.debug(LTag.WEAR, "ActionDeactivatePodConfirmed received from ${it.sourceNodeId}")
+                           handleDeactivatePodConfirmed()
+                       }, fabricPrivacy::logException)
+        disposable += rxBus
             .toObservable(EventData.ActionTddStatus::class.java)
             .observeOn(aapsSchedulers.io)
             .subscribe {
@@ -1883,6 +1897,42 @@ class DataHandlerMobile @Inject constructor(
 
         if (command.exportFile)
             importExportPrefs.exportCustomWatchface(cwfData, command.withDate)
+    }
+
+    private fun handleDeactivatePod() {
+        if (config.AAPSCLIENT) return sendError(rh.gs(R.string.wear_action_pod_not_supported_client))
+        rxBus.send(
+            EventMobileToWear(
+                EventData.ConfirmAction(
+                    rh.gs(R.string.wear_action_deactivate_pod_title),
+                    rh.gs(R.string.wear_action_deactivate_pod_message),
+                    returnCommand = EventData.ActionDeactivatePodConfirmed(System.currentTimeMillis())
+                )
+            )
+        )
+    }
+
+    private fun handleDeactivatePodConfirmed() {
+        commandQueue.customCommand(
+            app.aaps.pump.omnipod.common.queue.command.CommandDeactivatePod(),
+            object : Callback() {
+                override fun run() {
+                    if (result.success) {
+                        rxBus.send(
+                            EventMobileToWear(
+                                EventData.ConfirmAction(
+                                    rh.gs(R.string.wear_action_deactivate_pod_title),
+                                    rh.gs(R.string.wear_action_deactivate_pod_success),
+                                    returnCommand = EventData.Error(System.currentTimeMillis())
+                                )
+                            )
+                        )
+                    } else {
+                        sendError(rh.gs(R.string.wear_action_deactivate_pod_failed, result.comment))
+                    }
+                }
+            }
+        )
     }
 
 }

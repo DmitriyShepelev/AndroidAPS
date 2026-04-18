@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":core:utils"))
     implementation(project(":core:validators"))
     implementation(project(":shared:impl"))
+    implementation(project(":pump:omnipod-common"))
 
 
     testImplementation(libs.kotlinx.coroutines.test)
