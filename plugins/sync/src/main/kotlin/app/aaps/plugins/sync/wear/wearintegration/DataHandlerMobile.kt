@@ -47,7 +47,6 @@ import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.pump.DetailedBolusInfo
-import app.aaps.core.interfaces.pump.OmnipodDash
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.pump.defs.determineCorrectBolusStepSize
 import app.aaps.core.interfaces.queue.Callback
@@ -1923,7 +1922,6 @@ class DataHandlerMobile @Inject constructor(
 
     private fun handleDeactivatePod() {
         if (config.AAPSCLIENT) return sendError(rh.gs(R.string.wear_action_pod_not_supported_client))
-        if (activePlugin.activePump !is OmnipodDash) return sendError(rh.gs(R.string.wear_action_pod_not_omnipod_dash))
         rxBus.send(
             EventMobileToWear(
                 EventData.ConfirmAction(
@@ -1960,7 +1958,6 @@ class DataHandlerMobile @Inject constructor(
 
     private fun handleActivatePodStart() {
         if (config.AAPSCLIENT) return sendError(rh.gs(R.string.wear_action_pod_not_supported_client))
-        if (activePlugin.activePump !is OmnipodDash) return sendError(rh.gs(R.string.wear_action_pod_not_omnipod_dash))
         rxBus.send(
             EventMobileToWear(
                 EventData.ConfirmAction(

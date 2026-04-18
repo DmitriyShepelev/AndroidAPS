@@ -250,7 +250,6 @@
     <string name="wear_action_deactivate_pod_success">Pod deactivated successfully</string>
     <string name="wear_action_deactivate_pod_failed">Pod deactivation failed: %1$s</string>
     <string name="wear_action_pod_not_supported_client">AAPSClient does not support pod management</string>
-    <string name="wear_action_pod_not_omnipod_dash">Pod management is only available for Omnipod Dash</string>
 
     <string name="wear_action_activate_pod_title">ACTIVATE POD</string>
     <string name="wear_action_activate_pod_fill_message">Fill the pod with insulin.\nWhen you hear two beeps, press confirm.</string>
