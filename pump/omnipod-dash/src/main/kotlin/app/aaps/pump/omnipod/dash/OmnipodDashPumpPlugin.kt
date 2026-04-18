@@ -196,13 +196,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
                     )
                 } else {
                     rxBus.send(EventDismissNotification(Notification.OMNIPOD_POD_SUSPENDED))
-                    if (!podStateManager.sameTimeZone) {
-                        uiInteraction.addNotification(
-                            Notification.OMNIPOD_TIME_OUT_OF_SYNC,
-                            rh.gs(R.string.timezone_on_pod_is_different_from_the_timezone),
-                            Notification.NORMAL
-                        )
-                    }
+                    queueTimeChangeIfNeeded()
                 }
             }
             nextPodWarningCheck = DateTimeUtil.getTimeInFutureFromMinutes(15)
@@ -1080,7 +1074,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
     }
 
     override fun canHandleDST(): Boolean {
-        return false
+        return true
     }
 
     override fun getCustomActions(): List<CustomAction> {
@@ -1327,7 +1321,23 @@ class OmnipodDashPumpPlugin @Inject constructor(
     }
 
     override fun timezoneOrDSTChanged(timeChangeType: TimeChangeType) {
-        aapsLogger.info(LTag.PUMP, "Ignoring time change because automatic time handling is not implemented. timeChangeType=${timeChangeType.name}")
+        aapsLogger.info(LTag.PUMP, "Handling time change automatically. timeChangeType=${timeChangeType.name}")
+        if (timeChangeType == TimeChangeType.TimeChanged) {
+            aapsLogger.info(LTag.PUMP, "Ignoring manual time change")
+            return
+        }
+        queueTimeChangeIfNeeded()
+    }
+
+    private fun queueTimeChangeIfNeeded() {
+        if (podStateManager.isPodRunning &&
+            !podStateManager.isSuspended &&
+            !podStateManager.tempBasalActive &&
+            podStateManager.deliveryStatus?.bolusDeliveringActive() != true &&
+            !podStateManager.sameTimeZone
+        ) {
+            commandQueue.customCommand(CommandHandleTimeChange(false), null)
+        }
     }
 
     private fun executeProgrammingCommand(
@@ -1385,6 +1395,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
                     )
                     aapsLogger.info(LTag.PUMP, "syncStopTemporaryBasalWithPumpId ret=$ret pumpId=${historyEntry.pumpId()}")
                     podStateManager.tempBasal = null
+                    queueTimeChangeIfNeeded()
                 }
                 rxBus.send(EventDismissNotification(Notification.OMNIPOD_TBR_ALERTS))
             }
@@ -1405,6 +1416,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
                     rxBus.send(EventDismissNotification(Notification.OMNIPOD_TBR_ALERTS))
                     rxBus.send(EventDismissNotification(Notification.OMNIPOD_TIME_OUT_OF_SYNC))
                     commandQueue.customCommand(CommandDisableSuspendAlerts(rh), null)
+                    queueTimeChangeIfNeeded()
                 }
             }
 
@@ -1417,6 +1429,26 @@ class OmnipodDashPumpPlugin @Inject constructor(
                     if (!commandQueue.isRunning(Command.CommandType.BASAL_PROFILE)) {
                         // we are late-confirming this command. before that, we answered with success:false
                         rxBus.send(EventProfileSwitchChanged())
+                    }
+                    pumpSync.syncStopTemporaryBasalWithPumpId(
+                        historyEntry.createdAt,
+                        historyEntry.pumpId(),
+                        PumpType.OMNIPOD_DASH,
+                        serialNumber()
+                    )
+                    rxBus.send(EventDismissNotification(Notification.OMNIPOD_POD_SUSPENDED))
+                    rxBus.send(EventDismissNotification(Notification.FAILED_UPDATE_PROFILE))
+                    rxBus.send(EventDismissNotification(Notification.OMNIPOD_TBR_ALERTS))
+                    rxBus.send(EventDismissNotification(Notification.OMNIPOD_TIME_OUT_OF_SYNC))
+                    commandQueue.customCommand(CommandDisableSuspendAlerts(rh), null)
+                }
+            }
+
+            OmnipodCommandType.SET_TIME               -> {
+                if (confirmation.success) {
+                    podStateManager.basalProgram = command.basalProgram
+                    if (podStateManager.basalProgram == null) {
+                        aapsLogger.warn(LTag.PUMP, "Saving null basal profile")
                     }
                     pumpSync.syncStopTemporaryBasalWithPumpId(
                         historyEntry.createdAt,
