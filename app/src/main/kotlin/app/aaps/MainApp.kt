@@ -1,6 +1,8 @@
 package app.aaps
 
+import android.appwidget.AppWidgetManager
 import android.bluetooth.BluetoothDevice
+import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
@@ -150,10 +152,14 @@ class MainApp : DaggerApplication() {
             localAlertUtils.preSnoozeAlarms()
             doMigrations()
 
-            //  schedule widget update
+            //  schedule widget update only when widgets are placed on the home screen
             refreshWidget = Runnable {
+                val widgetIds = AppWidgetManager.getInstance(this@MainApp)
+                    ?.getAppWidgetIds(ComponentName(this@MainApp, Widget::class.java))
+                if (widgetIds != null && widgetIds.isNotEmpty()) {
+                    Widget.updateWidget(this@MainApp, "ScheduleEveryMin")
+                }
                 handler.postDelayed(refreshWidget, 60000)
-                Widget.updateWidget(this@MainApp, "ScheduleEveryMin")
             }
             handler.postDelayed(refreshWidget, 60000)
             config.appInitialized = true
