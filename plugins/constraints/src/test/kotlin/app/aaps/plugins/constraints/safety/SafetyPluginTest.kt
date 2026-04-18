@@ -25,7 +25,7 @@ import app.aaps.plugins.aps.openAPSAMA.DetermineBasalAMA
 import app.aaps.plugins.aps.openAPSAMA.OpenAPSAMAPlugin
 import app.aaps.plugins.aps.openAPSSMB.DetermineBasalSMB
 import app.aaps.plugins.aps.openAPSSMB.OpenAPSSMBPlugin
-import app.aaps.plugins.source.GlimpPlugin
+import app.aaps.plugins.source.DexcomPlugin
 import app.aaps.pump.virtual.VirtualPumpPlugin
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
@@ -38,7 +38,7 @@ class SafetyPluginTest : TestBaseWithProfile() {
 
     @Mock lateinit var constraintChecker: ConstraintsChecker
     @Mock lateinit var virtualPumpPlugin: VirtualPumpPlugin
-    @Mock lateinit var glimpPlugin: GlimpPlugin
+    @Mock lateinit var dexcomPlugin: DexcomPlugin
     @Mock lateinit var profiler: Profiler
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var glucoseStatusProvider: GlucoseStatusProvider
@@ -158,7 +158,7 @@ class SafetyPluginTest : TestBaseWithProfile() {
 
     @Test
     fun bgSourceShouldPreventSMBAlways() {
-        `when`(activePlugin.activeBgSource).thenReturn(glimpPlugin)
+        `when`(activePlugin.activeBgSource).thenReturn(dexcomPlugin)
         val c = safetyPlugin.isAdvancedFilteringEnabled(ConstraintObject(true, aapsLogger))
         assertThat(c.getReasons()).isEqualTo("Safety: SMB always and after carbs disabled because active BG source doesn\\'t support advanced filtering")
         assertThat(c.value()).isFalse()

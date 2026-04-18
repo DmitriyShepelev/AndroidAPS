@@ -36,16 +36,8 @@ import app.aaps.plugins.smoothing.AvgSmoothingPlugin
 import app.aaps.plugins.smoothing.ExponentialSmoothingPlugin
 import app.aaps.plugins.smoothing.NoSmoothingPlugin
 import app.aaps.plugins.source.DexcomPlugin
-import app.aaps.plugins.source.GlimpPlugin
-import app.aaps.plugins.source.GlunovoPlugin
-import app.aaps.plugins.source.IntelligoPlugin
-import app.aaps.plugins.source.MM640gPlugin
 import app.aaps.plugins.source.NSClientSourcePlugin
-import app.aaps.plugins.source.OttaiPlugin
-import app.aaps.plugins.source.PoctechPlugin
 import app.aaps.plugins.source.RandomBgPlugin
-import app.aaps.plugins.source.SyaiTagPlugin
-import app.aaps.plugins.source.TomatoPlugin
 import app.aaps.plugins.source.XdripSourcePlugin
 import app.aaps.plugins.sync.garmin.GarminPlugin
 import app.aaps.plugins.sync.nsclient.NSClientPlugin
@@ -330,56 +322,8 @@ abstract class PluginsListModule {
     @Binds
     @AllConfigs
     @IntoMap
-    @IntKey(420)
-    abstract fun bindMM640gPlugin(plugin: MM640gPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(430)
-    abstract fun bindGlimpPlugin(plugin: GlimpPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
     @IntKey(440)
     abstract fun bindDexcomPlugin(plugin: DexcomPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(450)
-    abstract fun bindPoctechPlugin(plugin: PoctechPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(460)
-    abstract fun bindTomatoPlugin(plugin: TomatoPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(470)
-    abstract fun bindGlunovoPlugin(plugin: GlunovoPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(471)
-    abstract fun bindPatchedOttaiPlugin(plugin: OttaiPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(473)
-    abstract fun bindIntelligoPlugin(plugin: IntelligoPlugin): PluginBase
-
-    @Binds
-    @AllConfigs
-    @IntoMap
-    @IntKey(474)
-    abstract fun bindPatchedSyaiTagPlugin(plugin: SyaiTagPlugin): PluginBase
 
     @Binds
     @AllConfigs
