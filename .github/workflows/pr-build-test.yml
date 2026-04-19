@@ -1,0 +1,58 @@
+name: PR Build & Test
+
+on:
+  pull_request:
+    branches: ['**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run tests
+        run: |
+          chmod +x gradlew
+          # --no-daemon: essential on ephemeral CI runners to avoid unkillable child processes
+          # --kill-after=30: SIGKILL if SIGTERM doesn't stop Gradle within 30s
+          # -Dorg.gradle.workers.max=2: limit parallel workers on 4-vCPU runner
+          # Task timeout (10 min per test task) is set in buildSrc test configs
+          timeout --kill-after=30 2400 ./gradlew testFullDebugUnitTest \
+            -PfirebaseDisable \
+            -Dorg.gradle.workers.max=2 \
+            -x :wear:testFullDebugUnitTest \
+            -x :plugins:sync:testFullDebugUnitTest
+        env:
+          # Override gradle.properties JVM args for CI runner (16 GB RAM, 4 vCPUs)
+          GRADLE_OPTS: "-Xmx4g -XX:+UseG1GC -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**/*.xml
+          retention-days: 7

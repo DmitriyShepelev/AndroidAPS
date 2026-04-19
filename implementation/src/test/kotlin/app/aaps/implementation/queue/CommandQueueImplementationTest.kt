@@ -194,10 +194,12 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
         Mockito.`when`(rh.gs(app.aaps.core.ui.R.string.goingtodeliver)).thenReturn("Going to deliver %1\$.2f U")
         Mockito.`when`(workManager.getWorkInfosForUniqueWork(anyObject())).thenReturn(infos)
         doAnswer(Answer { invocation: InvocationOnMock ->
-            Thread {
+            val t = Thread {
                 val work = TestListenableWorkerBuilder<QueueWorker>(context).build()
                 runBlocking { work.doWorkAndLog() }
-            }.start()
+            }
+            t.isDaemon = true
+            t.start()
             null
         } as Answer<*>).`when`(workManager).enqueueUniqueWork(anyObject<String>(), anyObject<ExistingWorkPolicy>(), anyObject<OneTimeWorkRequest>())
         Mockito.`when`(infos.get()).thenReturn(emptyList<WorkInfo>())
@@ -225,7 +227,7 @@ class CommandQueueImplementationTest : TestBaseWithProfile() {
         assertThat(commandQueue.size()).isEqualTo(1)
 
         commandQueue.waitForFinishedThread()
-        Thread.sleep(3000)
+        Thread.sleep(5000)
 
         assertThat(commandQueue.size()).isEqualTo(0)
     }

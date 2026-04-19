@@ -41,12 +41,12 @@ abstract class PodActivationWizardActivity : OmnipodWizardActivityBase() {
                 getShortFlowStartDestination()
             }
 
-        setStartDestination(startDestination)
+        applyStartDestination(startDestination)
     }
 
     protected open fun getNavigationGraphId(): Int = R.navigation.omnipod_common_pod_activation_wizard_navigation_graph
 
-    private fun setStartDestination(@IdRes startDestination: Int) {
+    private fun applyStartDestination(@IdRes startDestination: Int) {
         this.startDestination = startDestination
         val navController = getNavController()
         val navInflater = navController.navInflater

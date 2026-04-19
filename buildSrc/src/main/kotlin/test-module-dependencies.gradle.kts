@@ -42,6 +42,8 @@ tasks.withType<Test>().configureEach {
     }
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     forkEvery = 20
+    // Kill individual tests that hang longer than 2 minutes
+    systemProperty("junit.jupiter.execution.timeout.default", "2 m")
 }
 
 android {
