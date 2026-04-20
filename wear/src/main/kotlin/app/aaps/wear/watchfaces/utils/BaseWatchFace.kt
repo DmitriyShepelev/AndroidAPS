@@ -303,10 +303,44 @@ abstract class BaseWatchFace : WatchFace() {
         binding.tempTarget?.visibility = sp.getBoolean(R.string.key_show_temp_target, true).toVisibility()
         binding.reservoir?.text = status[0].reservoirString
         binding.reservoir?.visibility = sp.getBoolean(R.string.key_show_reservoir_level, true).toVisibility()
-        binding.cob1?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
-        binding.cob1?.text = getString(R.string.activity_carb)
-        binding.cob2?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
-        binding.cob2?.text = status[0].cob
+        // Loop mode icon replaces COB circle when available
+        if (status[0].loopMode.isNotEmpty()) {
+            val loopDrawableId = when (status[0].loopMode) {
+                "CLOSED"       -> R.drawable.ic_loop_closed_green
+                "LGS"          -> R.drawable.ic_loop_lgs
+                "OPEN"         -> R.drawable.ic_loop_open
+                "DISABLED"     -> R.drawable.ic_loop_disabled
+                "SUSPENDED"    -> R.drawable.ic_loop_paused
+                "DISCONNECTED" -> R.drawable.ic_loop_disconnected
+                "SUPERBOLUS"   -> R.drawable.ic_loop_closed_green
+                else           -> null
+            }
+            loopDrawableId?.let { drawableId ->
+                val icon = androidx.core.content.ContextCompat.getDrawable(this, drawableId)
+                val sizePx = (28 * resources.displayMetrics.density).toInt()
+                icon?.setBounds(0, 0, sizePx, sizePx)
+                // Hide COB text, show icon centered in the circle
+                binding.cob1?.visibility = View.GONE
+                binding.cob2?.visibility = View.VISIBLE
+                binding.cob2?.text = ""
+                binding.cob2?.gravity = android.view.Gravity.CENTER
+                binding.cob2?.setCompoundDrawablesRelative(null, icon, null, null)
+            } ?: run {
+                // Unknown mode — show COB normally
+                binding.cob1?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
+                binding.cob1?.text = getString(R.string.activity_carb)
+                binding.cob2?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
+                binding.cob2?.text = status[0].cob
+                binding.cob2?.setCompoundDrawablesRelative(null, null, null, null)
+            }
+        } else {
+            // No loop mode data — show COB normally
+            binding.cob1?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
+            binding.cob1?.text = getString(R.string.activity_carb)
+            binding.cob2?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
+            binding.cob2?.text = status[0].cob
+            binding.cob2?.setCompoundDrawablesRelative(null, null, null, null)
+        }
         binding.iob1?.visibility = sp.getBoolean(R.string.key_show_iob, true).toVisibility()
         binding.iob1?.text = if (detailedIob) status[0].iobSum else getString(R.string.activity_IOB)
         binding.iob2?.visibility = sp.getBoolean(R.string.key_show_iob, true).toVisibility()

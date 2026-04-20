@@ -15,15 +15,17 @@ sealed class EventData : Event() {
 
     var sourceNodeId = ""
 
-    fun serialize() = Json.encodeToString(serializer(), this)
+    fun serialize() = lenientJson.encodeToString(serializer(), this)
 
     @ExperimentalSerializationApi
     fun serializeByte() = ProtoBuf.encodeToByteArray(serializer(), this)
 
     companion object {
 
+        private val lenientJson = Json { ignoreUnknownKeys = true }
+
         fun deserialize(json: String) = try {
-            Json.decodeFromString(serializer(), json)
+            lenientJson.decodeFromString(serializer(), json)
         } catch (_: Exception) {
             Error(System.currentTimeMillis())
         }
@@ -353,7 +355,8 @@ sealed class EventData : Event() {
         val tempTargetLevel: Int,
         val reservoirString: String,
         val reservoir: Double,
-        val reservoirLevel: Int
+        val reservoirLevel: Int,
+        val loopMode: String = ""
     ) : EventData(), EventDataSet
 
     @Serializable
