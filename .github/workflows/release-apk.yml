@@ -1,0 +1,151 @@
+name: Release APKs
+
+on:
+  pull_request:
+    branches: [master]
+    types: [closed]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Release APKs
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Check if version changed
+        id: version-check
+        run: |
+          set -euo pipefail
+          VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "📦 Version: $VERSION"
+
+          # Only release if Versions.kt was changed in this PR
+          if git diff HEAD~1 --name-only | grep -q 'Versions.kt'; then
+            echo "✅ Version file changed — proceeding with release"
+            echo "should_release=true" >> $GITHUB_OUTPUT
+          else
+            echo "ℹ️ Version file unchanged — skipping release"
+            echo "should_release=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Decode keystore from secrets
+        if: steps.version-check.outputs.should_release == 'true'
+        run: |
+          set -euo pipefail
+          if [ -z "${{ secrets.KEYSTORE_SET }}" ]; then
+            echo "❌ KEYSTORE_SET secret not configured."
+            exit 1
+          fi
+          DECODED=$(echo "${{ secrets.KEYSTORE_SET }}" | base64 -d)
+          KEYSTORE_BASE64=$(echo "$DECODED" | cut -d'|' -f1)
+          KEYSTORE_PASSWORD=$(echo "$DECODED" | cut -d'|' -f2)
+          KEY_ALIAS=$(echo "$DECODED" | cut -d'|' -f3)
+          KEY_PASSWORD=$(echo "$DECODED" | cut -d'|' -f4)
+
+          # Validate all fields are present
+          for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "❌ Missing field: $var"
+              exit 1
+            fi
+          done
+
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+
+          mkdir -p "$RUNNER_TEMP/keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore/keystore.jks"
+
+          # Store signing params as step outputs (scoped to build step via env)
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+          echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
+          echo "✅ Keystore decoded and validated"
+
+      - name: Set up JDK
+        if: steps.version-check.outputs.should_release == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        if: steps.version-check.outputs.should_release == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APKs (app + wear)
+        if: steps.version-check.outputs.should_release == 'true'
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleFullRelease :wear:assembleFullRelease \
+            -PfirebaseDisable \
+            -Dorg.gradle.workers.max=2 \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/keystore/keystore.jks" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+        env:
+          GRADLE_OPTS: "-Xmx4g -XX:+UseG1GC -XX:MaxMetaspaceSize=512m"
+
+      - name: Verify and rename APKs
+        if: steps.version-check.outputs.should_release == 'true'
+        run: |
+          set -euo pipefail
+
+          # Clean up keystore
+          rm -rf "$RUNNER_TEMP/keystore"
+
+          # Verify APKs are signed
+          APP_APK=$(ls app/build/outputs/apk/full/release/*.apk)
+          WEAR_APK=$(ls wear/build/outputs/apk/full/release/*.apk)
+
+          echo "🔍 Verifying APK signatures..."
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools/ | tail -1)/apksigner verify --verbose "$APP_APK"
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools/ | tail -1)/apksigner verify --verbose "$WEAR_APK"
+          echo "✅ Both APKs are properly signed"
+
+          mv "$APP_APK" aaps-${{ env.VERSION }}.apk
+          mv "$WEAR_APK" aaps-wear-${{ env.VERSION }}.apk
+
+          sha256sum aaps-*.apk > checksums.txt
+          cat checksums.txt
+
+      - name: Create GitHub Release
+        if: steps.version-check.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: AAPS v${{ env.VERSION }}
+          body: |
+            ## AAPS v${{ env.VERSION }}
+
+            Merged PR: #${{ github.event.pull_request.number }} — ${{ github.event.pull_request.title }}
+
+            ### APKs
+            - **aaps-${{ env.VERSION }}.apk** — Phone app
+            - **aaps-wear-${{ env.VERSION }}.apk** — WearOS app
+
+            ### Checksums (SHA-256)
+            See `checksums.txt` for verification.
+          files: |
+            aaps-${{ env.VERSION }}.apk
+            aaps-wear-${{ env.VERSION }}.apk
+            checksums.txt
+          fail_on_unmatched_files: true
+          generate_release_notes: true
