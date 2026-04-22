@@ -86,6 +86,16 @@
                         android:textColor="@color/white"
                         android:textSize="@dimen/watch_face_digital_sub_text_size" />
 
+                    <ImageView
+                        android:id="@+id/loop_mode_icon"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="5"
+                        android:padding="2dp"
+                        android:scaleType="centerInside"
+                        android:visibility="gone"
+                        tools:ignore="ContentDescription" />
+
                 </LinearLayout>
 
                 <View

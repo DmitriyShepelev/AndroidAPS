@@ -43,6 +43,7 @@ class WatchfaceViewAdapter(
     val bgi = ds?.bgi ?: cU?.bgi
     val cob1 = ds?.cob1 ?: cU?.cob1
     val cob2 = ds?.cob2 ?: cU?.cob2
+    val loopModeIcon = ds?.loopModeIcon
     val iob1 = ds?.iob1 ?: cU?.iob1
     val iob2 = ds?.iob2 ?: cU?.iob2
     val status = cU?.status

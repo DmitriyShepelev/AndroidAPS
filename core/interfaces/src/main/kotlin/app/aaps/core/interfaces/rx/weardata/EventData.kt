@@ -355,8 +355,7 @@ sealed class EventData : Event() {
         val tempTargetLevel: Int,
         val reservoirString: String,
         val reservoir: Double,
-        val reservoirLevel: Int,
-        val loopMode: String = ""
+        val reservoirLevel: Int
     ) : EventData(), EventDataSet
 
     @Serializable

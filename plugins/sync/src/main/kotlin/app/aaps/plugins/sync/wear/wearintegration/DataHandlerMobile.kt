@@ -1502,20 +1502,6 @@ class DataHandlerMobile @Inject constructor(
             else                   -> 0
         }
 
-        // Loop mode for watchface indicator
-        val loopMode = when {
-            loop.isDisconnected                          -> "DISCONNECTED"
-            !loop.isEnabled()                            -> "DISABLED"
-            loop.isSuspended                             -> "SUSPENDED"
-            loop.isSuperBolus                            -> "SUPERBOLUS"
-            else -> when (ApsMode.fromString(preferences.get(StringKey.LoopApsMode))) {
-                ApsMode.CLOSED -> "CLOSED"
-                ApsMode.LGS    -> "LGS"
-                ApsMode.OPEN   -> "OPEN"
-                else            -> ""
-            }
-        }
-
         rxBus.send(
             EventMobileToWear(
                 EventData.Status(
@@ -1535,8 +1521,7 @@ class DataHandlerMobile @Inject constructor(
                     tempTargetLevel = tempTargetLevel,
                     reservoirString = reservoirString,
                     reservoir = reservoir,
-                    reservoirLevel = reservoirLevel,
-                    loopMode = loopMode
+                    reservoirLevel = reservoirLevel
                 )
             )
         )

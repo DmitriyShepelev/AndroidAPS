@@ -19,6 +19,7 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventWearToMobile
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.rx.weardata.EventData.ActionResendData
+import app.aaps.core.interfaces.rx.weardata.EventData.LoopStatesList.AvailableLoopState.LoopState
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.ui.extensions.toVisibility
@@ -71,6 +72,7 @@ abstract class BaseWatchFace : WatchFace() {
     var loopLevel = -1
     var loopLevelExt1 = -1
     var loopLevelExt2 = -1
+    private var currentLoopState: LoopState = LoopState.LOOP_UNKNOWN
     var enableExt1 = false
     var enableExt2 = false
     var highColor = Color.YELLOW
@@ -147,7 +149,16 @@ abstract class BaseWatchFace : WatchFace() {
                 }
                 invalidate()
             }
+        disposable += rxBus
+            .toObservable(EventData.LoopStatesList::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe {
+                currentLoopState = it.currentState.state
+                if (layoutSet) setDataFields()
+                invalidate()
+            }
         rawData.updateFromPersistence(persistence)
+        currentLoopState = readLoopStateFromSp()
         persistence.turnOff()
 
         val inflater = (getSystemService(LAYOUT_INFLATER_SERVICE) as LayoutInflater)
@@ -303,43 +314,19 @@ abstract class BaseWatchFace : WatchFace() {
         binding.tempTarget?.visibility = sp.getBoolean(R.string.key_show_temp_target, true).toVisibility()
         binding.reservoir?.text = status[0].reservoirString
         binding.reservoir?.visibility = sp.getBoolean(R.string.key_show_reservoir_level, true).toVisibility()
-        // Loop mode icon replaces COB circle when available
-        if (status[0].loopMode.isNotEmpty()) {
-            val loopDrawableId = when (status[0].loopMode) {
-                "CLOSED"       -> R.drawable.ic_loop_closed_green
-                "LGS"          -> R.drawable.ic_loop_lgs
-                "OPEN"         -> R.drawable.ic_loop_open
-                "DISABLED"     -> R.drawable.ic_loop_disabled
-                "SUSPENDED"    -> R.drawable.ic_loop_paused
-                "DISCONNECTED" -> R.drawable.ic_loop_disconnected
-                "SUPERBOLUS"   -> R.drawable.ic_loop_closed_green
-                else           -> null
-            }
-            loopDrawableId?.let { drawableId ->
-                val icon = androidx.core.content.ContextCompat.getDrawable(this, drawableId)
-                val sizePx = (28 * resources.displayMetrics.density).toInt()
-                icon?.setBounds(0, 0, sizePx, sizePx)
-                // Hide COB text, show icon centered in the circle
-                binding.cob1?.visibility = View.GONE
-                binding.cob2?.visibility = View.VISIBLE
-                binding.cob2?.text = ""
-                binding.cob2?.gravity = android.view.Gravity.CENTER
-                binding.cob2?.setCompoundDrawablesRelative(null, icon, null, null)
-            } ?: run {
-                // Unknown mode — show COB normally
-                binding.cob1?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
-                binding.cob1?.text = getString(R.string.activity_carb)
-                binding.cob2?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
-                binding.cob2?.text = status[0].cob
-                binding.cob2?.setCompoundDrawablesRelative(null, null, null, null)
-            }
+        // Loop mode icon replaces COB on Digital watchface when "Show Loop Status" is enabled
+        val loopModeIconRes = if (sp.getBoolean(R.string.key_show_external_status, true)) loopStateIconRes() else null
+        if (binding.loopModeIcon != null && loopModeIconRes != null) {
+            binding.cob1?.visibility = View.GONE
+            binding.cob2?.visibility = View.GONE
+            binding.loopModeIcon?.setImageResource(loopModeIconRes)
+            binding.loopModeIcon?.visibility = View.VISIBLE
         } else {
-            // No loop mode data — show COB normally
+            binding.loopModeIcon?.visibility = View.GONE
             binding.cob1?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
             binding.cob1?.text = getString(R.string.activity_carb)
             binding.cob2?.visibility = sp.getBoolean(R.string.key_show_cob, true).toVisibility()
             binding.cob2?.text = status[0].cob
-            binding.cob2?.setCompoundDrawablesRelative(null, null, null, null)
         }
         binding.iob1?.visibility = sp.getBoolean(R.string.key_show_iob, true).toVisibility()
         binding.iob1?.text = if (detailedIob) status[0].iobSum else getString(R.string.activity_IOB)
@@ -605,5 +592,31 @@ abstract class BaseWatchFace : WatchFace() {
         mLastSvg = singleBg[0].sgvString
         mLastDirection = singleBg[0].sgvString
         return true
+    }
+
+    /**
+     * Returns the drawable resource for the current loop state icon, or null if the state is unknown.
+     */
+    private fun loopStateIconRes(): Int? =
+        when (currentLoopState) {
+            LoopState.LOOP_OPEN        -> R.drawable.ic_loop_open
+            LoopState.LOOP_LGS         -> R.drawable.ic_loop_lgs
+            LoopState.LOOP_CLOSED      -> R.drawable.ic_loop_closed_green
+            LoopState.LOOP_DISABLE     -> R.drawable.ic_loop_disabled
+            LoopState.LOOP_SUSPEND     -> R.drawable.ic_loop_paused
+            LoopState.PUMP_DISCONNECT  -> R.drawable.ic_loop_disconnected
+            LoopState.SUPERBOLUS       -> R.drawable.ic_loop_closed_green
+            else                       -> null
+        }
+
+    /** Read persisted loop state for cold-start initialization. */
+    private fun readLoopStateFromSp(): LoopState {
+        val serialized = sp.getString(R.string.key_loop_states_data, "")
+        if (serialized.isEmpty()) return LoopState.LOOP_UNKNOWN
+        return try {
+            (EventData.deserialize(serialized) as EventData.LoopStatesList).currentState.state
+        } catch (_: Exception) {
+            LoopState.LOOP_UNKNOWN
+        }
     }
 }
