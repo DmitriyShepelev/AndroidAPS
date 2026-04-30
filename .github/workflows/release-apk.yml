@@ -4,6 +4,12 @@ on:
   pull_request:
     branches: [master]
     types: [closed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build APKs but do not push bump or create release (validation only)'
+        type: boolean
+        default: true
 
 concurrency:
   group: release
@@ -16,7 +22,7 @@ permissions:
 jobs:
   release:
     name: Build & Release APKs
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -32,42 +38,51 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          PR_NUMBER="${{ github.event.pull_request.number }}"
 
-          # Use the PR files API rather than git diff against merge_commit_sha,
-          # because rebase-merge SHAs don't have the previous master tip as parent.
-          if gh pr view "$PR_NUMBER" --json files --jq '.files[].path' \
-              | grep -qx 'buildSrc/src/main/kotlin/Versions.kt'; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            # Manual trigger: no auto-bump, no PR context. Just use the
+            # current version (validation / re-build path).
             VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
             echo "auto_bumped=false" >> $GITHUB_OUTPUT
-            echo "✅ Version bumped manually in PR: $VERSION"
+            echo "🔧 Manual run; using current version: $VERSION"
           else
-            OLD_VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
-            OLD_CODE=$(grep 'val versionCode' buildSrc/src/main/kotlin/Versions.kt | awk '{print $NF}')
+            PR_NUMBER="${{ github.event.pull_request.number }}"
 
-            IFS='.' read -ra V <<< "$OLD_VERSION"
-            LAST=$((${#V[@]} - 1))
+            # Use the PR files API rather than git diff against merge_commit_sha,
+            # because rebase-merge SHAs don't have the previous master tip as parent.
+            if gh pr view "$PR_NUMBER" --json files --jq '.files[].path' \
+                | grep -qx 'buildSrc/src/main/kotlin/Versions.kt'; then
+              VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
+              echo "auto_bumped=false" >> $GITHUB_OUTPUT
+              echo "✅ Version bumped manually in PR: $VERSION"
+            else
+              OLD_VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
+              OLD_CODE=$(grep 'val versionCode' buildSrc/src/main/kotlin/Versions.kt | awk '{print $NF}')
 
-            # Refuse to auto-bump non-numeric trailing components (e.g. "3.3.2.2-dev")
-            # so we don't produce a malformed version. In that case the PR must bump manually.
-            if ! [[ "${V[$LAST]}" =~ ^[0-9]+$ ]]; then
-              echo "❌ Cannot auto-bump '$OLD_VERSION' — last component '${V[$LAST]}' is not numeric."
-              echo "   Please bump buildSrc/src/main/kotlin/Versions.kt manually in the PR."
-              exit 1
+              IFS='.' read -ra V <<< "$OLD_VERSION"
+              LAST=$((${#V[@]} - 1))
+
+              # Refuse to auto-bump non-numeric trailing components (e.g. "3.3.2.2-dev")
+              # so we don't produce a malformed version. In that case the PR must bump manually.
+              if ! [[ "${V[$LAST]}" =~ ^[0-9]+$ ]]; then
+                echo "❌ Cannot auto-bump '$OLD_VERSION' — last component '${V[$LAST]}' is not numeric."
+                echo "   Please bump buildSrc/src/main/kotlin/Versions.kt manually in the PR."
+                exit 1
+              fi
+
+              V[$LAST]=$((${V[$LAST]} + 1))
+              VERSION=$(IFS=.; echo "${V[*]}")
+              NEW_CODE=$((OLD_CODE + 1))
+
+              # Apply the bump locally so the build picks up the new version.
+              # The bump is NOT pushed to master until the build & APK verification succeed,
+              # so a failed build never leaves a phantom version on master.
+              sed -i "s/val appVersion = \"$OLD_VERSION\"/val appVersion = \"$VERSION\"/" buildSrc/src/main/kotlin/Versions.kt
+              sed -i "s/val versionCode = $OLD_CODE/val versionCode = $NEW_CODE/" buildSrc/src/main/kotlin/Versions.kt
+
+              echo "auto_bumped=true" >> $GITHUB_OUTPUT
+              echo "🤖 Will auto-bump to $VERSION after a successful build"
             fi
-
-            V[$LAST]=$((${V[$LAST]} + 1))
-            VERSION=$(IFS=.; echo "${V[*]}")
-            NEW_CODE=$((OLD_CODE + 1))
-
-            # Apply the bump locally so the build picks up the new version.
-            # The bump is NOT pushed to master until the build & APK verification succeed,
-            # so a failed build never leaves a phantom version on master.
-            sed -i "s/val appVersion = \"$OLD_VERSION\"/val appVersion = \"$VERSION\"/" buildSrc/src/main/kotlin/Versions.kt
-            sed -i "s/val versionCode = $OLD_CODE/val versionCode = $NEW_CODE/" buildSrc/src/main/kotlin/Versions.kt
-
-            echo "auto_bumped=true" >> $GITHUB_OUTPUT
-            echo "🤖 Will auto-bump to $VERSION after a successful build"
           fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "📦 Releasing version: $VERSION"
@@ -202,7 +217,7 @@ jobs:
           cat checksums.txt
 
       - name: Push auto-bump commit to master
-        if: steps.version-check.outputs.auto_bumped == 'true'
+        if: steps.version-check.outputs.auto_bumped == 'true' && (github.event_name != 'workflow_dispatch' || github.event.inputs.dry_run != 'true')
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -220,6 +235,7 @@ jobs:
           echo "🤖 Bumped master to ${{ env.VERSION }}"
 
       - name: Create GitHub Release
+        if: github.event_name != 'workflow_dispatch' || github.event.inputs.dry_run != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
