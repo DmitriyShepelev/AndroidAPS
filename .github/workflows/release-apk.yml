@@ -11,6 +11,7 @@ concurrency:
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   release:
@@ -19,32 +20,59 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Checkout source
+      - name: Checkout master
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
-          persist-credentials: false
-          fetch-depth: 2
+          ref: master
+          fetch-depth: 0
 
-      - name: Check if version changed
+      - name: Determine version (auto-bump if PR did not change Versions.kt)
         id: version-check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "📦 Version: $VERSION"
+          PR_NUMBER="${{ github.event.pull_request.number }}"
 
-          # Only release if Versions.kt was changed in this PR
-          if git diff HEAD~1 --name-only | grep -q 'Versions.kt'; then
-            echo "✅ Version file changed — proceeding with release"
-            echo "should_release=true" >> $GITHUB_OUTPUT
+          # Use the PR files API rather than git diff against merge_commit_sha,
+          # because rebase-merge SHAs don't have the previous master tip as parent.
+          if gh pr view "$PR_NUMBER" --json files --jq '.files[].path' \
+              | grep -qx 'buildSrc/src/main/kotlin/Versions.kt'; then
+            VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
+            echo "auto_bumped=false" >> $GITHUB_OUTPUT
+            echo "✅ Version bumped manually in PR: $VERSION"
           else
-            echo "ℹ️ Version file unchanged — skipping release"
-            echo "should_release=false" >> $GITHUB_OUTPUT
+            OLD_VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
+            OLD_CODE=$(grep 'val versionCode' buildSrc/src/main/kotlin/Versions.kt | awk '{print $NF}')
+
+            IFS='.' read -ra V <<< "$OLD_VERSION"
+            LAST=$((${#V[@]} - 1))
+
+            # Refuse to auto-bump non-numeric trailing components (e.g. "3.3.2.2-dev")
+            # so we don't produce a malformed version. In that case the PR must bump manually.
+            if ! [[ "${V[$LAST]}" =~ ^[0-9]+$ ]]; then
+              echo "❌ Cannot auto-bump '$OLD_VERSION' — last component '${V[$LAST]}' is not numeric."
+              echo "   Please bump buildSrc/src/main/kotlin/Versions.kt manually in the PR."
+              exit 1
+            fi
+
+            V[$LAST]=$((${V[$LAST]} + 1))
+            VERSION=$(IFS=.; echo "${V[*]}")
+            NEW_CODE=$((OLD_CODE + 1))
+
+            # Apply the bump locally so the build picks up the new version.
+            # The bump is NOT pushed to master until the build & APK verification succeed,
+            # so a failed build never leaves a phantom version on master.
+            sed -i "s/val appVersion = \"$OLD_VERSION\"/val appVersion = \"$VERSION\"/" buildSrc/src/main/kotlin/Versions.kt
+            sed -i "s/val versionCode = $OLD_CODE/val versionCode = $NEW_CODE/" buildSrc/src/main/kotlin/Versions.kt
+
+            echo "auto_bumped=true" >> $GITHUB_OUTPUT
+            echo "🤖 Will auto-bump to $VERSION after a successful build"
           fi
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "📦 Releasing version: $VERSION"
 
       - name: Decode keystore from secrets
-        if: steps.version-check.outputs.should_release == 'true'
         run: |
           set -euo pipefail
           if [ -z "${{ secrets.KEYSTORE_SET }}" ]; then
@@ -78,18 +106,15 @@ jobs:
           echo "✅ Keystore decoded and validated"
 
       - name: Set up JDK
-        if: steps.version-check.outputs.should_release == 'true'
         uses: actions/setup-java@v4
         with:
           java-version: 21
           distribution: 'temurin'
 
       - name: Set up Gradle
-        if: steps.version-check.outputs.should_release == 'true'
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build release APKs (app + wear)
-        if: steps.version-check.outputs.should_release == 'true'
         run: |
           set -euo pipefail
           chmod +x gradlew
@@ -104,7 +129,6 @@ jobs:
           GRADLE_OPTS: "-Xmx4g -XX:+UseG1GC -XX:MaxMetaspaceSize=512m"
 
       - name: Verify and rename APKs
-        if: steps.version-check.outputs.should_release == 'true'
         run: |
           set -euo pipefail
 
@@ -126,8 +150,25 @@ jobs:
           sha256sum aaps-*.apk > checksums.txt
           cat checksums.txt
 
+      - name: Push auto-bump commit to master
+        if: steps.version-check.outputs.auto_bumped == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add buildSrc/src/main/kotlin/Versions.kt
+          git commit -m "Auto-bump version to ${{ env.VERSION }} [skip ci]" \
+                     -m "Triggered by merge of #${{ github.event.pull_request.number }}"
+          # Concurrency group `release` serializes workflow runs, so contention
+          # is only possible from a manual push to master.
+          if ! git push origin master; then
+            echo "❌ Push to master failed (likely branch-protection or a manual push race)."
+            echo "   Re-run this workflow once master is stable, or bump Versions.kt manually."
+            exit 1
+          fi
+          echo "🤖 Bumped master to ${{ env.VERSION }}"
+
       - name: Create GitHub Release
-        if: steps.version-check.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
