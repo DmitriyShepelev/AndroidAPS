@@ -114,27 +114,70 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Maximise free memory for the build
+        run: |
+          set -euo pipefail
+          echo "::group::Disk and memory before"
+          df -h /
+          free -h
+          echo "::endgroup::"
+
+          # Add 10 GB swap. R8 + dex on a multi-module Android project can
+          # briefly exceed 16 GB resident; without swap the kernel kills the
+          # runner agent ("hosted runner lost communication"). Swap acts as
+          # an overflow valve so peaks don't kill the process.
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile /swapfile || true
+          # Place swapfile on /mnt (the GitHub-hosted runner's larger temp disk).
+          sudo fallocate -l 10G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          sudo sysctl vm.swappiness=10
+
+          echo "::group::Disk and memory after"
+          df -h /
+          free -h
+          echo "::endgroup::"
+
       - name: Build release APKs (app + wear)
         run: |
           set -euo pipefail
           chmod +x gradlew
-          # Heap / parallelism tuned to match the proven aaps-ci.yml workflow,
-          # which is the only configuration in this repo known to successfully
-          # complete `assembleFullRelease` on a GitHub-hosted runner. Using
-          # smaller heaps caused the Gradle daemon to thrash on GC and the
-          # runner to run out of memory after ~58 min before producing APKs.
-          ./gradlew :app:assembleFullRelease :wear:assembleFullRelease \
-            -PfirebaseDisable \
-            -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC -Xss1024m" \
-            -Dkotlin.daemon.jvm.options="-Xmx2g" \
-            -Dkotlin.compiler.execution.strategy="in-process" \
-            -Dorg.gradle.daemon=true \
-            -Dorg.gradle.workers.max=8 \
-            -Dorg.gradle.caching=true \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/keystore/keystore.jks" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+          # Build app and wear in separate Gradle invocations to halve peak
+          # memory: only one module's R8 + dex runs at any given time.
+          # Heap / parallelism settings match the proven aaps-ci.yml workflow.
+          GRADLE_FLAGS=(
+            -PfirebaseDisable
+            -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC -Xss1024m"
+            -Dkotlin.daemon.jvm.options="-Xmx2g"
+            -Dkotlin.compiler.execution.strategy="in-process"
+            -Dorg.gradle.daemon=true
+            -Dorg.gradle.workers.max=4
+            -Dorg.gradle.caching=true
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/keystore/keystore.jks"
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD"
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS"
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          )
+
+          echo "::group::Build :app:assembleFullRelease"
+          ./gradlew :app:assembleFullRelease "${GRADLE_FLAGS[@]}"
+          echo "::endgroup::"
+
+          echo "::group::Resource state after :app build"
+          df -h /
+          free -h
+          echo "::endgroup::"
+
+          echo "::group::Build :wear:assembleFullRelease"
+          ./gradlew :wear:assembleFullRelease "${GRADLE_FLAGS[@]}"
+          echo "::endgroup::"
+
+          echo "::group::Resource state after :wear build"
+          df -h /
+          free -h
+          echo "::endgroup::"
 
       - name: Verify and rename APKs
         run: |
