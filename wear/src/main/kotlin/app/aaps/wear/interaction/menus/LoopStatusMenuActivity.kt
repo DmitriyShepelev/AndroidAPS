@@ -94,7 +94,7 @@ class LoopStatusMenuActivity : MenuListActivity() {
                         bundle.putString(
                             DataLayerListenerServiceWear.KEY_ACTION,
                             EventData.LoopStatePreSelect(
-                                states.timeStamp, index, state.durations ?: listOf()
+                                states.timeStamp, index, state.durations ?: listOf(), targetState
                             ).serialize()
                         )
                     })
@@ -102,7 +102,7 @@ class LoopStatusMenuActivity : MenuListActivity() {
             }
 
             else -> {
-                rxBus.send(EventWearToMobile(EventData.LoopStateSelected(states.timeStamp, index)))
+                rxBus.send(EventWearToMobile(EventData.LoopStateSelected(states.timeStamp, index, loopState = targetState)))
                 Toast.makeText(this, getString(R.string.action_loop_state_selected), Toast.LENGTH_LONG).show()
             }
         }

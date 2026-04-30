@@ -132,10 +132,20 @@ sealed class EventData : Event() {
     data class LoopStatesRequest(val timeStamp: Long) : EventData()
 
     @Serializable
-    data class LoopStateSelected(val timeStamp: Long, val index: Int, val duration: Int? = null) : EventData()
+    data class LoopStateSelected(
+        val timeStamp: Long,
+        val index: Int,
+        val duration: Int? = null,
+        val loopState: LoopStatesList.AvailableLoopState.LoopState? = null
+    ) : EventData()
 
     @Serializable
-    data class LoopStateConfirmed(val timeStamp: Long, val index: Int, val duration: Int? = null) : EventData()
+    data class LoopStateConfirmed(
+        val timeStamp: Long,
+        val index: Int,
+        val duration: Int? = null,
+        val loopState: LoopStatesList.AvailableLoopState.LoopState? = null
+    ) : EventData()
 
     @Serializable
     data class ActionHeartRate(
@@ -429,6 +439,7 @@ sealed class EventData : Event() {
     data class LoopStatePreSelect(
         val timeStamp: Long,
         val stateIndex: Int,
-        val durations: List<Int>
+        val durations: List<Int>,
+        val loopState: LoopStatesList.AvailableLoopState.LoopState? = null
     ) : EventData()
 }

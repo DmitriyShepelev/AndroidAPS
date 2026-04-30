@@ -969,14 +969,17 @@ class DataHandlerMobile @Inject constructor(
     private var lastAuthorizedLoopStateChangeTS: Long? = null
     private var lastLoopStates: List<AvailableLoopState>? = null
 
-    private fun handleAvailableLoopStates() {
-        // See LoopDialog for states list building logic
-        if (config.AAPSCLIENT) return
+    /**
+     * Derives the currently available loop state transitions based on pump, loop, and profile state.
+     * Returns null if state changes are not possible (AAPSCLIENT, pump suspended, profile invalid).
+     */
+    private fun deriveAvailableLoopStates(): Pair<List<AvailableLoopState>, AvailableLoopState>? {
+        if (config.AAPSCLIENT) return null
 
         val pump = activePlugin.activePump
         val pumpDescription = pump.pumpDescription
-        if (pump.isSuspended()) return
-        if (!profileFunction.isProfileValid("WearDataHandler_LoopChangeState")) return
+        if (pump.isSuspended()) return null
+        if (!profileFunction.isProfileValid("WearDataHandler_LoopChangeState")) return null
 
         val disconnectDurs = arrayListOf<Int>()
         if (pumpDescription.tempDurationStep15mAllowed)
@@ -999,22 +1002,18 @@ class DataHandlerMobile @Inject constructor(
         val states = arrayListOf<AvailableLoopState>()
         var currentState = when {
             loop.isDisconnected -> {
-                // Pump disconnected => Pump disconnect again + Pump reconnect
                 states.addAll(listOf(disconnect, reconnect))
                 AvailableLoopState(AvailableLoopState.LoopState.PUMP_DISCONNECT)
             }
             !loop.isEnabled() -> {
-                // Disabled => Pump disconnect + Loop enable
                 states.addAll(listOf(disconnect, enable))
                 disable
             }
             loop.isSuspended -> {
-                // Suspended => Resume + Suspend again
                 states.addAll(listOf(resume, suspend))
                 AvailableLoopState(AvailableLoopState.LoopState.LOOP_SUSPEND)
             }
             else -> {
-                // Some loop is enabled => Pump disconnect + Modes + Suspend + Disable
                 states.add(disconnect)
                 val mode = when (ApsMode.fromString(preferences.get(StringKey.LoopApsMode))) {
                     ApsMode.CLOSED -> {
@@ -1027,7 +1026,7 @@ class DataHandlerMobile @Inject constructor(
                         lgs
                     }
                     ApsMode.OPEN -> {
-                        states.add(closed) // No objective requirements
+                        states.add(closed)
                         if (constraintChecker.isLgsAllowed().value()) states.add(lgs)
                         open
                     }
@@ -1038,6 +1037,12 @@ class DataHandlerMobile @Inject constructor(
             }
         }
         if (loop.isSuperBolus) currentState = AvailableLoopState(AvailableLoopState.LoopState.SUPERBOLUS)
+        return Pair(states, currentState)
+    }
+
+    @Synchronized private fun handleAvailableLoopStates() {
+        val (states, currentState) = deriveAvailableLoopStates()
+            ?: return sendError(rh.gs(R.string.wear_action_loop_state_invalid))
         lastAuthorizedLoopStateChangeTS = System.currentTimeMillis()
         lastLoopStates = states
         rxBus.send(EventMobileToWear(
@@ -1045,9 +1050,33 @@ class DataHandlerMobile @Inject constructor(
         ))
     }
 
-    private fun handleLoopStateSelected(action: EventData.LoopStateSelected) {
-        if (action.timeStamp != lastAuthorizedLoopStateChangeTS) return sendError(rh.gs(R.string.wear_action_loop_state_unauthorized))
-        val newState = lastLoopStates?.elementAtOrNull(action.index) ?: return sendError(rh.gs(R.string.wear_action_loop_state_invalid))
+    /**
+     * Resolves the target state from a loop state action, supporting both:
+     * - New protocol: uses [loopState] enum to re-derive and validate availability at execution time
+     * - Legacy protocol: uses timestamp + index into cached [lastLoopStates]
+     */
+    private fun resolveLoopState(
+        timeStamp: Long,
+        index: Int,
+        loopState: AvailableLoopState.LoopState?
+    ): AvailableLoopState? {
+        if (loopState != null) {
+            // New protocol: re-derive available states and validate the requested transition
+            val (currentStates, _) = deriveAvailableLoopStates()
+                ?: run { sendError(rh.gs(R.string.wear_action_loop_state_invalid)); return null }
+            return currentStates.find { it.state == loopState }
+                ?: run { sendError(rh.gs(R.string.wear_action_loop_state_invalid)); return null }
+        }
+        // Legacy protocol: timestamp + index
+        if (timeStamp != lastAuthorizedLoopStateChangeTS) {
+            sendError(rh.gs(R.string.wear_action_loop_state_unauthorized)); return null
+        }
+        return lastLoopStates?.elementAtOrNull(index)
+            ?: run { sendError(rh.gs(R.string.wear_action_loop_state_invalid)); return null }
+    }
+
+    @Synchronized private fun handleLoopStateSelected(action: EventData.LoopStateSelected) {
+        val newState = resolveLoopState(action.timeStamp, action.index, action.loopState) ?: return
         val nDuration = action.duration ?: 0
         rxBus.send(EventMobileToWear(
             EventData.ConfirmAction(
@@ -1096,16 +1125,13 @@ class DataHandlerMobile @Inject constructor(
                         nDuration
                     )
                 },
-                EventData.LoopStateConfirmed(action.timeStamp, action.index, action.duration)
+                EventData.LoopStateConfirmed(action.timeStamp, action.index, action.duration, newState.state)
             )
         ))
     }
 
-    private fun handleLoopStateConfirmed(action: EventData.LoopStateConfirmed) {
-        if (action.timeStamp != lastAuthorizedLoopStateChangeTS) return sendError(rh.gs(R.string.wear_action_loop_state_unauthorized))
-        lastAuthorizedLoopStateChangeTS = null
-        val newState = lastLoopStates?.elementAtOrNull(action.index) ?: return sendError(rh.gs(R.string.wear_action_loop_state_invalid))
-        lastLoopStates = null
+    @Synchronized private fun handleLoopStateConfirmed(action: EventData.LoopStateConfirmed) {
+        val newState = resolveLoopState(action.timeStamp, action.index, action.loopState) ?: return
 
         val nDuration = action.duration ?: 0
         val durationValid = action.duration != null && action.duration!! > 0
@@ -1209,6 +1235,9 @@ class DataHandlerMobile @Inject constructor(
                 return sendError(rh.gs(R.string.wear_action_loop_state_invalid))
             }
         }
+        // Clear authorization after successful action to prevent replay
+        lastAuthorizedLoopStateChangeTS = null
+        lastLoopStates = null
     }
 
     private fun QuickWizardEntry.toWear(): EventData.QuickWizard.QuickWizardEntry =

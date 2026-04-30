@@ -93,7 +93,8 @@ class LoopStateTimedActivity : ViewSelectorActivity() {
                             eventData!!.stateIndex,
                             SafeParse.stringToDouble(editDuration?.editText?.text.toString()).toInt().let {
                                 if (isHours) it * 60 else it
-                            }
+                            },
+                            eventData!!.loopState
                         )
                     ))
                     showToast(this@LoopStateTimedActivity, R.string.action_loop_state_selected)

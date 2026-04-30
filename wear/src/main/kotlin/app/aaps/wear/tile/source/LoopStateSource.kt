@@ -41,8 +41,8 @@ class LoopStateSource @Inject constructor(private val context: Context, private 
                         else -> BackgroundActionActivity::class.java.name
                     },
                     action = when (state.state) {
-                        LoopState.PUMP_DISCONNECT, LoopState.LOOP_SUSPEND -> EventData.LoopStatePreSelect(states.timeStamp, index, state.durations ?: listOf())
-                        else -> EventData.LoopStateSelected(states.timeStamp, index)
+                        LoopState.PUMP_DISCONNECT, LoopState.LOOP_SUSPEND -> EventData.LoopStatePreSelect(states.timeStamp, index, state.durations ?: listOf(), state.state)
+                        else -> EventData.LoopStateSelected(states.timeStamp, index, loopState = state.state)
                     },
                     message = when (state.state) {
                         LoopState.PUMP_DISCONNECT, LoopState.LOOP_SUSPEND -> null

@@ -1,6 +1,7 @@
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.ksp)
@@ -88,6 +89,41 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+
+    val signingPropsFile = rootProject.file("local-signing.properties")
+
+    val signingProps = if (signingPropsFile.exists()) {
+        Properties().apply { signingPropsFile.inputStream().use { load(it) } }
+    } else null
+
+    val storeFilePath = signingProps?.getProperty("storeFile")?.trim().orEmpty()
+    val keyAlias = signingProps?.getProperty("keyAlias")?.trim().orEmpty()
+
+    val passwordFromEnv = System.getenv("SIGNING_PASSWORD")?.trim()?.takeIf { it.isNotBlank() }
+    val storePassword = passwordFromEnv ?: signingProps?.getProperty("storePassword")?.trim().orEmpty()
+    val keyPassword = passwordFromEnv ?: signingProps?.getProperty("keyPassword")?.trim().orEmpty()
+
+    if (storeFilePath.isNotBlank() && storePassword.isNotBlank() && keyAlias.isNotBlank() && keyPassword.isNotBlank()) {
+        signingConfigs {
+            create("release") {
+                storeFile = rootProject.file(storeFilePath)
+                this.storePassword = storePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
+
+        buildTypes {
+            named("debug") {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            named("release") {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 }
 
