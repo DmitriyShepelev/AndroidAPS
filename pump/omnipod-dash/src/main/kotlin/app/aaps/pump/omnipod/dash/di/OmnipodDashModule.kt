@@ -33,7 +33,7 @@ abstract class OmnipodDashModule {
     abstract fun contributesDashActivationWizardActivity(): DashPodActivationWizardActivity
 
     @ActivityScope
-    @ContributesAndroidInjector(modules = [OmnipodWizardModule::class, OmnipodDashWizardViewModelsModule::class])
+    @ContributesAndroidInjector(modules = [OmnipodWizardModule::class, OmnipodDashWizardViewModelsModule::class, OmnipodDashWizardFragmentsModule::class])
     abstract fun contributesDashDeactivationWizardActivity(): DashPodDeactivationWizardActivity
 
     // FRAGMENTS

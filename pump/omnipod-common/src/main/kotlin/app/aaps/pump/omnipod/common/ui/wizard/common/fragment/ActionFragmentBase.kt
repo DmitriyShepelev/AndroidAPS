@@ -58,11 +58,13 @@ abstract class ActionFragmentBase : WizardFragmentBase() {
             }
         }
 
-        if (savedInstanceState == null && !isActionExecuting()) {
+        if (savedInstanceState == null && !isActionExecuting() && shouldAutoExecuteAction()) {
             actionViewModel.executeAction()
         }
 
     }
+
+    protected open fun shouldAutoExecuteAction(): Boolean = true
 
     private fun isActionExecuting() = actionViewModel.isActionExecutingLiveData.value!!
 

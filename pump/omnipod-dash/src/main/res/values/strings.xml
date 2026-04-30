@@ -5,6 +5,9 @@
     <string name="omnipod_dash_name_short" translatable="false">Dash</string>
     <string name="omnipod_dash_pump_description">Pump integration for Omnipod Dash (the new, Bluetooth-enabled model with a blue needle cap).</string>
 
+    <!-- Omnipod Dash - Pod Deactivation Wizard -->
+    <string name="omnipod_dash_pod_deactivation_wizard_deactivate_pod_text">Press <b>Deactivate</b> to deactivate the Pod.\n\n<b>Note:</b> This will suspend all insulin delivery and deactivate the Pod.</string>
+
     <!-- Omnipod Dash - Keys -->
     <string name="key_omnipod_dash_pod_state" translatable="false">AAPS.OmnipodDash.pod_state</string>
 

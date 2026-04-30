@@ -43,8 +43,8 @@ class DashDeactivatePodViewModel @Inject constructor(
     }
 
     @StringRes
-    override fun getTitleId(): Int = R.string.omnipod_common_pod_deactivation_wizard_deactivating_pod_title
+    override fun getTitleId(): Int = R.string.omnipod_common_pod_deactivation_wizard_start_pod_deactivation_title
 
     @StringRes
-    override fun getTextId(): Int = R.string.omnipod_common_pod_deactivation_wizard_deactivating_pod_text
+    override fun getTextId(): Int = app.aaps.pump.omnipod.dash.R.string.omnipod_dash_pod_deactivation_wizard_deactivate_pod_text
 }

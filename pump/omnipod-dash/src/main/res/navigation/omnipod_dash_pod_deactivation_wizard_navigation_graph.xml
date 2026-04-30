@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    app:startDestination="@id/deactivatePodFragment">
+    <fragment
+        android:id="@+id/deactivatePodFragment"
+        android:name="app.aaps.pump.omnipod.dash.ui.wizard.deactivation.fragment.action.DashDeactivatePodFragment"
+        android:label="DashDeactivatePodFragment">
+        <action
+            android:id="@+id/action_deactivatePodFragment_to_podDiscardedFragment"
+            app:destination="@id/podDiscardedFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/podDiscardedFragment"
+        android:name="app.aaps.pump.omnipod.common.ui.wizard.deactivation.fragment.info.PodDiscardedFragment"
+        android:label="PodDiscardedFragment" />
+</navigation>

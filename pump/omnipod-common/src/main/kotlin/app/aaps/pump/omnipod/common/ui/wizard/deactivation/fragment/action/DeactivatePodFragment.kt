@@ -14,13 +14,13 @@ import app.aaps.pump.omnipod.common.ui.wizard.common.fragment.ActionFragmentBase
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.viewmodel.action.DeactivatePodViewModel
 import javax.inject.Inject
 
-class DeactivatePodFragment : ActionFragmentBase() {
+open class DeactivatePodFragment : ActionFragmentBase() {
 
     @Inject
     @OmnipodPluginQualifier
     lateinit var viewModelFactory: ViewModelProvider.Factory
 
-    private lateinit var buttonDiscardPod: Button
+    protected lateinit var buttonDiscardPod: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +53,7 @@ class DeactivatePodFragment : ActionFragmentBase() {
     }
 
     @IdRes
-    override fun getNextPageActionId(): Int = R.id.action_deactivatePodFragment_to_podDeactivatedFragment
+    override fun getNextPageActionId(): Int? = R.id.action_deactivatePodFragment_to_podDeactivatedFragment
 
     override fun getIndex(): Int = 2
 }
