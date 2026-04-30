@@ -287,6 +287,7 @@ class LoopDialog : DaggerDialogFragment() {
                 uel.log(Action.CLOSED_LOOP_MODE, Sources.LoopDialog)
                 preferences.put(StringKey.LoopApsMode, ApsMode.CLOSED.name)
                 rxBus.send(EventPreferenceChange(rh.gs(app.aaps.core.ui.R.string.closedloop)))
+                loop.handleApsModeChange("ApsModeChange:CLOSED")
                 return true
             }
 
@@ -294,6 +295,7 @@ class LoopDialog : DaggerDialogFragment() {
                 uel.log(Action.LGS_LOOP_MODE, Sources.LoopDialog)
                 preferences.put(StringKey.LoopApsMode, ApsMode.LGS.name)
                 rxBus.send(EventPreferenceChange(rh.gs(app.aaps.core.ui.R.string.lowglucosesuspend)))
+                loop.handleApsModeChange("ApsModeChange:LGS")
                 return true
             }
 
@@ -301,6 +303,7 @@ class LoopDialog : DaggerDialogFragment() {
                 uel.log(Action.OPEN_LOOP_MODE, Sources.LoopDialog)
                 preferences.put(StringKey.LoopApsMode, ApsMode.OPEN.name)
                 rxBus.send(EventPreferenceChange(rh.gs(app.aaps.core.ui.R.string.lowglucosesuspend)))
+                loop.handleApsModeChange("ApsModeChange:OPEN")
                 return true
             }
 

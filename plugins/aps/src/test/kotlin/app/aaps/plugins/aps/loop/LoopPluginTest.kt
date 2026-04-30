@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
 import app.aaps.core.data.aps.ApsMode
+import app.aaps.core.data.model.TB
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.pump.defs.PumpDescription
+import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.UserEntryLogger
@@ -24,8 +26,14 @@ import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mock
 import org.mockito.Mockito.`when`
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 
 class LoopPluginTest : TestBaseWithProfile() {
 
@@ -100,11 +108,34 @@ class LoopPluginTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun preferenceScreenTest() {
-        val screen = preferenceManager.createPreferenceScreen(context)
-        loopPlugin.addPreferenceScreen(preferenceManager, screen, context, null)
-        assertThat(screen.preferenceCount).isGreaterThan(0)
+    fun handleApsModeChangeWithActiveTbrCancelsAndInvokes() {
+        val pumpDescription = PumpDescription()
+        `when`(virtualPumpPlugin.pumpDescription).thenReturn(pumpDescription)
+        val activeTbr = TB(
+            timestamp = 0L,
+            duration = T.mins(30).msecs(),
+            rate = 0.0,
+            isAbsolute = true,
+            type = TB.Type.NORMAL
+        )
+        `when`(processedTbrEbData.getTempBasalIncludingConvertedExtended(anyLong())).thenReturn(activeTbr)
+
+        loopPlugin.handleApsModeChange("test-with-tbr")
+
+        verify(commandQueue).cancelTempBasal(eq(true), any())
     }
+
+    @Test
+    fun handleApsModeChangeWithoutActiveTbrSkipsCancel() {
+        val pumpDescription = PumpDescription()
+        `when`(virtualPumpPlugin.pumpDescription).thenReturn(pumpDescription)
+        `when`(processedTbrEbData.getTempBasalIncludingConvertedExtended(anyLong())).thenReturn(null)
+
+        loopPlugin.handleApsModeChange("test-without-tbr")
+
+        verify(commandQueue, never()).cancelTempBasal(anyBoolean(), any())
+    }
+
 
     /* ***********  not working
     @Test

@@ -62,6 +62,7 @@ import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.core.interfaces.rx.events.EventNewNotification
 import app.aaps.core.interfaces.rx.events.EventNewOpenLoopNotification
+import app.aaps.core.interfaces.rx.events.EventPreferenceChange
 import app.aaps.core.interfaces.rx.events.EventTempTargetChange
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.sharedPreferences.SP
@@ -151,6 +152,16 @@ class LoopPlugin @Inject constructor(
             // Skip db change of ending previous TT
             .debounce(10L, TimeUnit.SECONDS)
             .subscribe({ invoke("EventTempTargetChange", true) }, fabricPrivacy::logException)
+        // Catch APS mode changes performed via the preferences screen
+        // (AdaptiveListPreference for StringKey.LoopApsMode); mode-switch
+        // surfaces (LoopDialog, Wear, SMS) call handleApsModeChange directly
+        // and emit EventPreferenceChange with a localized string instead of
+        // the preference key, so they do not match this filter.
+        disposable += rxBus
+            .toObservable(EventPreferenceChange::class.java)
+            .observeOn(aapsSchedulers.io)
+            .filter { it.isChanged(StringKey.LoopApsMode.key) }
+            .subscribe({ handleApsModeChange("EventPreferenceChange:LoopApsMode") }, fabricPrivacy::logException)
     }
 
     private fun createNotificationChannel() {
@@ -749,6 +760,26 @@ class LoopPlugin @Inject constructor(
                 if (!result.success) {
                     uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.temp_basal_delivery_error), app.aaps.core.ui.R.raw.boluserror)
                 }
+            }
+        })
+    }
+
+    override fun handleApsModeChange(initiator: String) {
+        // Cancel any active temp basal so the new mode starts fresh and the
+        // user does not have to wait for an existing TBR (e.g. zero-temp from
+        // open loop) to expire before the new mode's logic takes effect.
+        val activeTemp = processedTbrEbData.getTempBasalIncludingConvertedExtended(dateUtil.now())
+        if (activeTemp == null) {
+            // No TBR to cancel — skip the pump round-trip and just invoke the loop.
+            handler?.post { invoke(initiator, true) }
+            return
+        }
+        commandQueue.cancelTempBasal(true, object : Callback() {
+            override fun run() {
+                if (!result.success) {
+                    uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.temp_basal_delivery_error), app.aaps.core.ui.R.raw.boluserror)
+                }
+                handler?.post { invoke(initiator, true) }
             }
         })
     }

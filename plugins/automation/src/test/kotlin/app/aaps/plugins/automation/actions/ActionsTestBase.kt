@@ -50,6 +50,7 @@ ActionsTestBase : TestBaseWithProfile() {
         override fun minutesToEndOfSuspend(): Int = 0
         override fun goToZeroTemp(durationInMinutes: Int, profile: Profile, reason: OE.Reason, action: app.aaps.core.data.ue.Action, source: Sources, listValues: List<ValueWithUnit>) {}
         override fun suspendLoop(durationInMinutes: Int, action: app.aaps.core.data.ue.Action, source: Sources, note: String?, listValues: List<ValueWithUnit>) {}
+        override fun handleApsModeChange(initiator: String) {}
         override fun disableCarbSuggestions(durationMinutes: Int) {}
         override fun scheduleBuildAndStoreDeviceStatus(reason: String) {}
         override fun entries(): Array<CharSequence> = emptyArray()

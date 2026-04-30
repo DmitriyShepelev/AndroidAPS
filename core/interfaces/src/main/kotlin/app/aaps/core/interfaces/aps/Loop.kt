@@ -97,6 +97,16 @@ interface Loop {
      * Suspend loop
      */
     fun suspendLoop(durationInMinutes: Int, action: Action, source: Sources, note: String? = null, listValues: List<ValueWithUnit>)
+
+    /**
+     * Handle a change of the APS loop mode (OPEN/CLOSED/LGS) by cancelling
+     * any active temp basal so the new mode starts with a clean slate, then
+     * triggering an immediate loop invocation so the new-mode logic kicks in
+     * without waiting for the next cycle.
+     *
+     * @param initiator Identifies who triggered the mode change (used as loop initiator)
+     */
+    fun handleApsModeChange(initiator: String)
     fun disableCarbSuggestions(durationMinutes: Int)
 
     /**

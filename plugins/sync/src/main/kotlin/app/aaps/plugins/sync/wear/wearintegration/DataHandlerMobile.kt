@@ -1140,18 +1140,21 @@ class DataHandlerMobile @Inject constructor(
                 uel.log(Action.CLOSED_LOOP_MODE, Sources.Wear)
                 preferences.put(StringKey.LoopApsMode, ApsMode.CLOSED.name)
                 rxBus.send(EventPreferenceChange(rh.gs(app.aaps.core.ui.R.string.closedloop)))
+                loop.handleApsModeChange("ApsModeChange:CLOSED")
                 rxBus.send(EventRefreshOverview("wear_loop_state"))
             }
             AvailableLoopState.LoopState.LOOP_LGS -> {
                 uel.log(Action.LGS_LOOP_MODE, Sources.Wear)
                 preferences.put(StringKey.LoopApsMode, ApsMode.LGS.name)
                 rxBus.send(EventPreferenceChange(rh.gs(app.aaps.core.ui.R.string.lowglucosesuspend)))
+                loop.handleApsModeChange("ApsModeChange:LGS")
                 rxBus.send(EventRefreshOverview("wear_loop_state"))
             }
             AvailableLoopState.LoopState.LOOP_OPEN -> {
                 uel.log(Action.OPEN_LOOP_MODE, Sources.Wear)
                 preferences.put(StringKey.LoopApsMode, ApsMode.OPEN.name)
                 rxBus.send(EventPreferenceChange(rh.gs(app.aaps.core.ui.R.string.lowglucosesuspend))) // why in LoopDialog?
+                loop.handleApsModeChange("ApsModeChange:OPEN")
                 rxBus.send(EventRefreshOverview("wear_loop_state"))
             }
             AvailableLoopState.LoopState.LOOP_ENABLE -> {
