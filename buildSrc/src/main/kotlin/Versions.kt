@@ -4,8 +4,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 @Suppress("ConstPropertyName")
 object Versions {
 
-    const val appVersion = "3.3.2.4"
-    const val versionCode = 1503
+    const val appVersion = "3.3.2.5"
+    const val versionCode = 1504
 
     const val ndkVersion = "21.1.6352462"
 
