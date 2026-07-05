@@ -26,7 +26,6 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.interfaces.versionChecker.VersionCheckerUtils
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.Preferences
@@ -34,7 +33,6 @@ import app.aaps.core.keys.StringKey
 import app.aaps.core.keys.UnitDoubleKey
 import app.aaps.core.ui.extensions.runOnUiThread
 import app.aaps.core.ui.locale.LocaleHelper
-import app.aaps.core.utils.JsonHelper
 import app.aaps.database.persistence.CompatDBHelper
 import app.aaps.di.DaggerAppComponent
 import app.aaps.implementation.lifecycle.ProcessLifecycleListener
@@ -62,13 +60,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import rxdogtag2.RxDogTag
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Provider
-import kotlin.reflect.KMutableProperty
-import kotlin.reflect.full.declaredMemberProperties
 
 class MainApp : DaggerApplication() {
 
@@ -77,7 +72,6 @@ class MainApp : DaggerApplication() {
     @Inject lateinit var pluginStore: PluginStore
     @Inject lateinit var aapsLogger: AAPSLogger
     @Inject lateinit var activityMonitor: ActivityMonitor
-    @Inject lateinit var versionCheckersUtils: VersionCheckerUtils
     @Inject lateinit var sp: SP
     @Inject lateinit var preferences: Preferences
     @Inject lateinit var config: Config
@@ -120,9 +114,6 @@ class MainApp : DaggerApplication() {
             aapsLogger.debug("Remote: " + config.REMOTE)
             registerLocalBroadcastReceiver()
             setupRemoteConfig()
-
-            // trigger here to see the new version on app start after an update
-            handler.postDelayed({ versionCheckersUtils.triggerCheckVersion() }, 30000)
 
             // Register all tabs in app here
             pluginStore.plugins = plugins
@@ -276,12 +267,6 @@ class MainApp : DaggerApplication() {
                 .addOnCompleteListener { task ->
                     if (task.isSuccessful) {
                         aapsLogger.debug("RemoteConfig received successfully")
-                        @Suppress("UNCHECKED_CAST")
-                        (versionCheckersUtils::class.declaredMemberProperties.find { it.name == "definition" } as KMutableProperty<Any>?)
-                            ?.let {
-                                val merged = JsonHelper.merge(it.getter.call(versionCheckersUtils) as JSONObject, JSONObject(firebaseRemoteConfig.getString("defs")))
-                                it.setter.call(versionCheckersUtils, merged)
-                            }
                     } else aapsLogger.error("RemoteConfig fetch failed")
                 }
         }

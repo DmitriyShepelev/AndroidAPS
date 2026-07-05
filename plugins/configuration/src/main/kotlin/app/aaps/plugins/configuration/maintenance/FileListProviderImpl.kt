@@ -14,7 +14,7 @@ import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.weardata.CwfFile
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.storage.Storage
-import app.aaps.core.interfaces.versionChecker.VersionCheckerUtils
+import app.aaps.core.interfaces.utils.VersionParser
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.Preferences
 import app.aaps.core.keys.StringKey
@@ -42,7 +42,6 @@ class FileListProviderImpl @Inject constructor(
     private val config: Lazy<Config>,
     private val encryptedPrefsFormat: EncryptedPrefsFormat,
     private val storage: Storage,
-    private val versionCheckerUtils: VersionCheckerUtils,
     private val preferences: Lazy<Preferences>,
     private val context: Context,
     private val rxBus: RxBus
@@ -231,8 +230,8 @@ class FileListProviderImpl @Inject constructor(
         }
 
         meta[PrefsMetadataKeyImpl.AAPS_VERSION]?.let { version ->
-            val currentAppVer = versionCheckerUtils.versionDigits(config.get().VERSION_NAME)
-            val metadataVer = versionCheckerUtils.versionDigits(version.value)
+            val currentAppVer = VersionParser.versionDigits(config.get().VERSION_NAME)
+            val metadataVer = VersionParser.versionDigits(version.value)
 
             if ((currentAppVer.size >= 2) && (metadataVer.size >= 2) && (abs(currentAppVer[1] - metadataVer[1]) > 1)) {
                 version.status = PrefsStatusImpl.WARN

@@ -8,9 +8,7 @@
     <!-- Storage constraint -->
     <string name="disk_full">Brak miejsca! Zwolnij co najmniej %1$d MB w pamięci wewnętrznej! Pętla zatrzymana!</string>
     <!-- Version Checker -->
-    <string name="application_expired">Aplikacja wygasła</string>
     <string name="running_invalid_version">Wykryliśmy, że używasz nieprawidlowej wersji. Pętla wyłączona!</string>
-    <string name="versionavailable">Wersja %1$s dostępna</string>
     <!-- Signature verifier -->
     <!-- BG Quality -->
     <string name="recalculated_data_used">Użyto przeliczonych wartości</string>

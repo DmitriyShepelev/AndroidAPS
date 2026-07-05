@@ -16,19 +16,10 @@
     <string name="storage" translatable="false">Storage constraint</string>
     <string name="disk_full">Free at least %1$d MB from internal storage! Loop disabled!</string>
 
-    <!-- Version Checker -->
-    <string name="version_checker" translatable="false">Version Checker</string>
-    <string name="application_expired">Application expired</string>
-    <string name="key_last_versionchecker_warning" translatable="false">last_versionchecker_warning</string>
-    <string name="key_last_expired_versionchecker_warning" translatable="false">last_expired_version_checker_warning</string>
-    <string name="key_last_versionchecker_plugin_warning_timestamp" translatable="false">last_versionchecker_plugin_warning_timestamp</string>
-    <string name="key_last_revoked_certs_check" translatable="false">last_revoked_certs_check</string>
-    <string name="running_invalid_version">We have detected that you are running an invalid version. Loop disabled!</string>
-    <string name="versionavailable">Version %1$s available</string>
-    <string name="version_expire">Version %1$s expire on %2$s and will turn into LGS mode</string>
-
     <!-- Signature verifier -->
     <string name="signature_verifier" translatable="false">Signature verifier</string>
+    <string name="key_last_revoked_certs_check" translatable="false">last_revoked_certs_check</string>
+    <string name="running_invalid_version">We have detected that you are running an invalid version. Loop disabled!</string>
 
     <!-- BG Quality -->
     <string name="bg_quality" translatable="false">BG Quality</string>

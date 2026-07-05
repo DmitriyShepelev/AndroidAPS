@@ -16,7 +16,7 @@ import app.aaps.core.interfaces.rx.weardata.CUSTOM_VERSION
 import app.aaps.core.interfaces.rx.weardata.CwfMetadataKey
 import app.aaps.core.interfaces.rx.weardata.CwfMetadataMap
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
-import app.aaps.core.interfaces.versionChecker.VersionCheckerUtils
+import app.aaps.core.interfaces.utils.VersionParser
 import app.aaps.core.keys.BooleanKey
 import app.aaps.core.keys.Preferences
 import app.aaps.core.ui.activities.TranslatedDaggerAppCompatActivity
@@ -45,7 +45,6 @@ class CwfInfosActivity : TranslatedDaggerAppCompatActivity() {
     @Inject lateinit var fabricPrivacy: FabricPrivacy
     @Inject lateinit var aapsLogger: AAPSLogger
     @Inject lateinit var wearPlugin: WearPlugin
-    @Inject lateinit var versionCheckerUtils: VersionCheckerUtils
 
     private val disposable = CompositeDisposable()
     private lateinit var binding: CwfInfosActivityBinding
@@ -181,8 +180,8 @@ class CwfInfosActivity : TranslatedDaggerAppCompatActivity() {
 
     private fun checkCustomVersion(metadata: CwfMetadataMap): Boolean {
         metadata[CwfMetadataKey.CWF_VERSION]?.let { version ->
-            val currentAppVer = versionCheckerUtils.versionDigits(CUSTOM_VERSION)
-            val metadataVer = versionCheckerUtils.versionDigits(version)
+            val currentAppVer = VersionParser.versionDigits(CUSTOM_VERSION)
+            val metadataVer = VersionParser.versionDigits(version)
             //Only check that Loaded Watchface version is lower or equal to Wear CustomWatchface version
             return ((currentAppVer.size >= 2) && (metadataVer.size >= 2) && (currentAppVer[0] >= metadataVer[0]))
         }

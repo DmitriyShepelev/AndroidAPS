@@ -7,9 +7,7 @@
     <!-- Storage constraint -->
     <string name="disk_full">Frigör minst %1$d MB lagring. Loopen inaktiverad!</string>
     <!-- Version Checker -->
-    <string name="application_expired">Applikationen inte giltig längre</string>
     <string name="running_invalid_version">Du kör en ogiltig version. Loop avstängd!</string>
-    <string name="versionavailable">Version %1$s tillgänglig</string>
     <!-- Signature verifier -->
     <!-- BG Quality -->
     <string name="recalculated_data_used">Omräknad data används</string>

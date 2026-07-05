@@ -95,7 +95,6 @@ open class Notification {
         const val PERMISSION_SMS = 38
         const val MAXIMUM_BASAL_VALUE_REPLACED = 39
         const val NS_MALFUNCTION = 40
-        const val NEW_VERSION_DETECTED = 41
         const val DEVICE_NOT_PAIRED = 43
         const val MEDTRONIC_PUMP_ALARM = 44
         const val RILEYLINK_CONNECTION = 45
@@ -122,7 +121,6 @@ open class Notification {
         const val UNSUPPORTED_ACTION_IN_PUMP = 71
         const val WRONG_PUMP_DATA = 72
         const val NSCLIENT_VERSION_DOES_NOT_MATCH = 73
-        const val VERSION_EXPIRE = 74
         const val INVALID_PROFILE_NOT_ACCEPTED = 75
         const val MDT_INVALID_HISTORY_DATA = 76
         const val IDENTIFICATION_NOT_SET = 77
