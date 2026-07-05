@@ -99,11 +99,12 @@ class OmnipodDashManagerImpl @Inject constructor(
 
     private val observePodRunning: Observable<PodEvent>
         get() = Observable.defer {
-            if (podStateManager.activationProgress == ActivationProgress.COMPLETED && podStateManager.podStatus!!.isRunning()) {
+            val podStatus = podStateManager.podStatus
+            if (podStateManager.activationProgress == ActivationProgress.COMPLETED && podStatus?.isRunning() == true) {
                 Observable.empty()
             } else {
                 // TODO introduce specialized Exception
-                Observable.error(IllegalStateException("Pod is in an incorrect state"))
+                Observable.error(IllegalStateException("Pod is in an incorrect state (progress=${podStateManager.activationProgress}, status=$podStatus)"))
             }
         }
 

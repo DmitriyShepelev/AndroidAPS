@@ -15,6 +15,7 @@ import app.aaps.plugins.constraints.R
 import dagger.android.HasAndroidInjector
 import kotlinx.coroutines.Runnable
 import javax.inject.Inject
+import java.lang.ref.WeakReference
 import kotlin.math.floor
 
 abstract class Objective(injector: HasAndroidInjector, spName: String, @StringRes objective: Int, @StringRes gate: Int) {
@@ -184,16 +185,17 @@ abstract class Objective(injector: HasAndroidInjector, spName: String, @StringRe
 
     inner class Option internal constructor(@StringRes var option: Int, var isCorrect: Boolean) {
 
-        private var cb: CheckBox? = null // TODO: change it, this will block releasing memory
+        private var cb: WeakReference<CheckBox>? = null
 
         fun generate(context: Context): CheckBox {
-            cb = CheckBox(context)
-            cb?.setText(option)
-            return cb!!
+            val checkBox = CheckBox(context)
+            checkBox.setText(option)
+            cb = WeakReference(checkBox)
+            return checkBox
         }
 
         fun evaluate(): Boolean {
-            val selection = cb!!.isChecked
+            val selection = cb?.get()?.isChecked ?: false
             return if (selection && isCorrect) true else !selection && !isCorrect
         }
     }

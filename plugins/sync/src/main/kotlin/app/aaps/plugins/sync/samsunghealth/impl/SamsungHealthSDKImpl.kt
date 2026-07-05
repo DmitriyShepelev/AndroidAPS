@@ -238,13 +238,14 @@ class SamsungHealthSDKImpl @Inject constructor(
     ): List<SamsungHealthData> {
         val response: DataResponse<ShHealthDataPoint> = store.read(type) {
             // Most data types use DualTimeBuilder; try to apply a local time filter if available
-            try {
-                if (this is com.samsung.android.sdk.health.data.request.ReadDataRequest.DualTimeBuilder<*>) {
-                    @Suppress("UNCHECKED_CAST")
-                    (this as com.samsung.android.sdk.health.data.request.ReadDataRequest.DualTimeBuilder<ShHealthDataPoint>)
-                        .setLocalTimeFilter(LocalTimeFilter.of(start, end))
-                }
-            } catch (_: Throwable) {}
+            val dualTimeBuilder = this as? ReadDataRequest.DualTimeBuilder<*>
+            if (dualTimeBuilder != null) {
+                @Suppress("UNCHECKED_CAST")
+                (dualTimeBuilder as ReadDataRequest.DualTimeBuilder<ShHealthDataPoint>)
+                    .setLocalTimeFilter(LocalTimeFilter.of(start, end))
+            } else {
+                aapsLogger.warn(LTag.NSCLIENT, "Cannot apply local time filter for {}: builder {}", type::class.java.name, this::class.java.name)
+            }
             this
         }
         return response.dataList.mapNotNull { mapPoint(type, it) }
@@ -290,10 +291,12 @@ class SamsungHealthSDKImpl @Inject constructor(
         end: LocalDateTime
     ): List<SamsungHealthData> {
         val response = store.aggregate(DataType.StepsType.TOTAL) {
-            try {
-                val local = this as com.samsung.android.sdk.health.data.request.AggregateRequest.LocalTimeBuilder<Long>
+            val local = this as? com.samsung.android.sdk.health.data.request.AggregateRequest.LocalTimeBuilder<Long>
+            if (local != null) {
                 local.setLocalTimeFilter(LocalTimeFilter.of(start, end))
-            } catch (_: Throwable) {}
+            } else {
+                aapsLogger.warn(LTag.NSCLIENT, "Cannot apply local time filter for STEPS: builder {}", this::class.java.name)
+            }
             this
         }
         return response.dataList.map { agg ->
@@ -316,10 +319,12 @@ class SamsungHealthSDKImpl @Inject constructor(
         // Per Samsung Health SDK docs, ExerciseType contains SESSIONS (list of ExerciseSession)
         // Each ExerciseSession has: exerciseType, duration, calories, distance, route, customTitle, etc.
         val response: DataResponse<ShHealthDataPoint> = store.read(DataTypes.EXERCISE) {
-            try {
-                val dual = this as ReadDataRequest.DualTimeBuilder<ShHealthDataPoint>
+            val dual = this as? ReadDataRequest.DualTimeBuilder<ShHealthDataPoint>
+            if (dual != null) {
                 dual.setLocalTimeFilter(LocalTimeFilter.of(start, end))
-            } catch (_: Throwable) {}
+            } else {
+                aapsLogger.warn(LTag.NSCLIENT, "Cannot apply local time filter for EXERCISE: builder {}", this::class.java.name)
+            }
             this
         }
         
@@ -412,10 +417,12 @@ class SamsungHealthSDKImpl @Inject constructor(
         end: LocalDateTime
     ): List<SamsungHealthData> {
         val response = store.aggregate(DataType.WaterIntakeType.TOTAL) {
-            try {
-                val local = this as com.samsung.android.sdk.health.data.request.AggregateRequest.LocalTimeBuilder<Long>
+            val local = this as? com.samsung.android.sdk.health.data.request.AggregateRequest.LocalTimeBuilder<Long>
+            if (local != null) {
                 local.setLocalTimeFilter(LocalTimeFilter.of(start, end))
-            } catch (_: Throwable) {}
+            } else {
+                aapsLogger.warn(LTag.NSCLIENT, "Cannot apply local time filter for WATER_INTAKE: builder {}", this::class.java.name)
+            }
             this
         }
         return response.dataList.map { agg ->
