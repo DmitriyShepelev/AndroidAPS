@@ -2,7 +2,6 @@ package app.aaps.pump.common.ui
 
 import android.content.Context
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -68,18 +67,6 @@ class PumpHistoryActivity : TranslatedDaggerAppCompatActivity() {
         recyclerViewAdapter.setHistoryListInternal(filteredHistoryList)
         recyclerViewAdapter.notifyDataSetChanged()
 
-    }
-
-    private fun setHistoryTypeSpinner() {
-        manualChange = true
-        for (i in typeListFull!!.indices) {
-            if (typeListFull!![i].entryGroup === selectedGroup) {
-                binding.pumpHistoryType.setSelection(i)
-                break
-            }
-        }
-        SystemClock.sleep(200)
-        manualChange = false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

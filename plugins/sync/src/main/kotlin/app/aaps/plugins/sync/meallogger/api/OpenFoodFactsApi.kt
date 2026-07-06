@@ -28,7 +28,6 @@ class OpenFoodFactsApi @Inject constructor() : FoodDatabaseApi {
     
     companion object {
         private const val BASE_URL = "https://world.openfoodfacts.org"
-        private const val US_URL = "https://us.openfoodfacts.org"
         private const val USER_AGENT = "AndroidAPS MealLogger - https://github.com/nightscout/AndroidAPS"
         private const val TIMEOUT_MS = 15000
     }

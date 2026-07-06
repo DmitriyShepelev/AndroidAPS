@@ -318,7 +318,6 @@ class IobCobCalculatorPlugin @Inject constructor(
     // Aggregation of bolus IOB by insulin label for Overview breakdown
     fun calculateBolusIobByInsulinLabel(now: Long = dateUtil.now()): Map<String, IobTotal> {
         val profile = profileFunction.getProfile() ?: return emptyMap()
-        val from = now - range()
         val map = LinkedHashMap<String, IobTotal>()
         val boluses = persistenceLayer.getBolusesFromTime(now - range(), true).blockingGet()
         boluses.forEach { b ->

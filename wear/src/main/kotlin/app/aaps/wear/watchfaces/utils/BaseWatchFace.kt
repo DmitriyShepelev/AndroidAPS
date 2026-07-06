@@ -132,7 +132,7 @@ abstract class BaseWatchFace : WatchFace() {
         disposable += rxBus
             .toObservable(EventWearPreferenceChange::class.java)
             .observeOn(aapsSchedulers.main)
-            .subscribe { event: EventWearPreferenceChange ->
+            .subscribe { _: EventWearPreferenceChange ->
                 simpleUi.updatePreferences()
                 if (layoutSet) setDataFields()
                 invalidate()

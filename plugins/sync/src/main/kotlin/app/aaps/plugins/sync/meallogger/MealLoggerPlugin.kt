@@ -275,7 +275,7 @@ class MealLoggerPlugin @Inject constructor(
                     source = Sources.MealLogger,
                     note = "MealLogger meal:${mealEntry.id} - ${mealEntry.name}"
                 ).subscribe(
-                    { result ->
+                    { _ ->
                         aapsLogger.info(LTag.MEALLOGGER, "Inserted bolus for meal ${mealEntry.name}: ${entry.units}U ${entry.insulinType}")
                     },
                     { error ->
@@ -308,7 +308,6 @@ class MealLoggerPlugin @Inject constructor(
      * This invalidates old boluses for the meal and inserts new ones.
      */
     private suspend fun updateInsulinBoluses(mealEntry: MealEntry) {
-        val mealNote = "MealLogger: ${mealEntry.name}"
         
         // First, find and invalidate any existing boluses for this meal
         // We identify them by the notes field containing the meal identifier

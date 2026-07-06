@@ -1452,7 +1452,6 @@ class MealLoggerFragment : DaggerFragment() {
             .show()
     }
     
-    private var insulinTimerRunnable: Runnable? = null
     private val timerHandler = android.os.Handler(android.os.Looper.getMainLooper())
     
     private fun startInsulinTimer(minutesUntilMeal: Int, insulinTypes: String = "Insulin") {
@@ -1876,41 +1875,6 @@ class MealLoggerFragment : DaggerFragment() {
         }
     }
 
-    private fun calculateAndShowDose() {
-        if (mealComponents.isEmpty() && currentProduct == null) {
-            Toast.makeText(context, R.string.meal_logger_no_food_selected, Toast.LENGTH_SHORT).show()
-            return
-        }
-        
-        val mealEntry = if (mealComponents.isNotEmpty()) {
-            MealComposition(
-                name = "Calculating...",
-                components = mealComponents.toList()
-            ).toMealEntry()
-        } else {
-            // Single food item - apply the same scaling logic based on quantity and unit
-            val product = currentProduct!!
-            val servingSize = binding.servingSizeInput.text.toString().toDoubleOrNull() ?: 1.0
-            val unitSelection = binding.quantityUnitSpinner.selectedItemPosition
-            
-            // Calculate scaled nutrition based on quantity and unit selection
-            val scaledNutrition = when (unitSelection) {
-                1 -> calculateNutritionForGrams(product, servingSize) // grams
-                2 -> calculateNutritionForGrams(product, servingSize * 28.3495) // oz
-                else -> scaleNutrition(product.nutrition, servingSize) // servings
-            }
-            
-            MealEntry(
-                name = product.name,
-                servingSize = 1.0,  // Nutrition already scaled
-                nutrition = scaledNutrition,
-                source = MealSource.MANUAL
-            )
-        }
-        
-        rxBus.send(EventCalculateInsulinDose(mealEntry))
-    }
-    
     /**
      * Show a dialog explaining the dose calculation with full mathematical breakdown
      */
@@ -2027,7 +1991,7 @@ class MealLoggerFragment : DaggerFragment() {
             return
         }
         
-        // Build a MealEntry from current selection (same logic as calculateAndShowDose)
+        // Build a MealEntry from current selection
         val mealEntry = if (mealComponents.isNotEmpty()) {
             val name = binding.mealNameInput.text.toString().ifEmpty { 
                 rh.gs(R.string.meal_logger_composed_meal) 

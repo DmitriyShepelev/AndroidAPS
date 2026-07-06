@@ -1,7 +1,5 @@
 package app.aaps.database.entities.interfaces
 
-import kotlin.math.min
-
 interface DBEntryWithTimeAndDuration : DBEntryWithTime, DBEntryWithDuration
 
 var DBEntryWithTimeAndDuration.end
@@ -10,5 +8,3 @@ var DBEntryWithTimeAndDuration.end
         duration = value - timestamp
         require(duration > 0)
     }
-
-fun DBEntryWithTimeAndDuration.getRemainingDuration(current: Long = System.currentTimeMillis()) = min(0L, end - current)

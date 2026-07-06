@@ -2,7 +2,6 @@ package app.aaps.wear.tile.source
 
 import android.content.Context
 import android.content.res.Resources
-import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.rx.weardata.EventData.LoopStatesList.AvailableLoopState.LoopState
 import app.aaps.core.interfaces.sharedPreferences.SP
@@ -15,7 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class LoopStateSource @Inject constructor(private val context: Context, private val sp: SP, private val aapsLogger: AAPSLogger) : TileSource {
+class LoopStateSource @Inject constructor(private val context: Context, private val sp: SP) : TileSource {
 
     override fun getSelectedActions(): List<Action> {
         val actions = mutableListOf<Action>()

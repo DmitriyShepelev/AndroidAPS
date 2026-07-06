@@ -2,7 +2,6 @@ package app.aaps.plugins.sync.samsunghealth
 
 import android.app.Activity
 import android.content.Context
-import android.os.Handler
 import androidx.preference.PreferenceScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +12,6 @@ import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
 import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.sync.DataSyncSelector
 import app.aaps.core.interfaces.sync.Sync
@@ -38,7 +36,6 @@ import javax.inject.Singleton
 @Singleton
 class SamsungHealthPlugin @Inject constructor(
     aapsLogger: AAPSLogger,
-    private val aapsSchedulers: AapsSchedulers,
     private val rxBus: RxBus,
     rh: ResourceHelper,
     private val context: Context,
@@ -59,8 +56,6 @@ class SamsungHealthPlugin @Inject constructor(
 ) {
 
     private val disposable = CompositeDisposable()
-    private lateinit var runLoop: Runnable
-    private var handler: Handler? = null
     val listLog: MutableList<EventSamsungHealthNewLog> = ArrayList()
     val dataSyncSelector: DataSyncSelector get() = samsungDataSyncSelector
     override val hasWritePermission: Boolean get() = true

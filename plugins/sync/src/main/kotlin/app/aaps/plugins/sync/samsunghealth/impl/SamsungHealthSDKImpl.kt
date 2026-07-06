@@ -2,8 +2,6 @@ package app.aaps.plugins.sync.samsunghealth.impl
 
 import android.app.Activity
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.plugins.sync.samsunghealth.interfaces.SamsungHealthConnectionCallback
@@ -49,7 +47,6 @@ class SamsungHealthSDKImpl @Inject constructor(
     private val aapsLogger: AAPSLogger
 ) : SamsungHealthSDKInterface {
 
-    private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     private var appContext: Context? = null
@@ -355,7 +352,6 @@ class SamsungHealthSDKImpl @Inject constructor(
                     val sessionCalories = session.calories.toDouble()
                     val sessionDurationMs = session.duration.toMillis()
                     val sessionDistanceMeters = session.distance?.toDouble()
-                    val sessionCustomTitle = session.customTitle
                     
                     totalCalories += sessionCalories
                     totalDurationMs += sessionDurationMs

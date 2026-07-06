@@ -165,9 +165,6 @@ class NSSettingsStatusImpl @Inject constructor(
     private fun getVersionNum(): Int =
         JsonHelper.safeGetInt(data, "versionNum")
 
-    private fun getSettings() =
-        JsonHelper.safeGetJSONObject(data, "settings", null)
-
     private fun getExtendedSettings(): JSONObject? =
         JsonHelper.safeGetJSONObject(data, "extendedSettings", null)
 

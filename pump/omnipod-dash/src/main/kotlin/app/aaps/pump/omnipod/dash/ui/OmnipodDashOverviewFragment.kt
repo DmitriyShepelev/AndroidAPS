@@ -757,10 +757,6 @@ class OmnipodDashOverviewFragment : DaggerFragment() {
         return commandQueue.size() == 0 && commandQueue.performing() == null
     }
 
-    // FIXME ideally we should just have access to LocalAlertUtils here
-    private fun getPumpUnreachableTimeout(): Duration =
-        Duration.ofMinutes(preferences.get(IntKey.AlertsPumpUnreachableThreshold).toLong())
-
     inner class DisplayResultDialogCallback(
         private val errorMessagePrefix: String,
         private val withSoundOnError: Boolean

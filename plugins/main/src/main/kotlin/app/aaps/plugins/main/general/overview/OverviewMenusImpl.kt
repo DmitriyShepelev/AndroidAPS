@@ -243,7 +243,6 @@ class OverviewMenusImpl @Inject constructor(
                 )
             }
             popup.show()
-            false
         }
     }
 

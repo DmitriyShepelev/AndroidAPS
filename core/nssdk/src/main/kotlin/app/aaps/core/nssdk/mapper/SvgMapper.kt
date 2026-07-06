@@ -39,9 +39,6 @@ internal fun RemoteEntry.toSgv(): NSSgvV3? {
     )
 }
 
-private fun String?.toDirection(): Direction =
-    Direction.entries.firstOrNull { it.nsName == this } ?: Direction.INVALID
-
 private fun formatLocalTime(epochMs: Long?, utcOffsetMinutes: Long?): String? {
     if (epochMs == null) return null
     val offsetMs = (utcOffsetMinutes ?: 0L) * 60 * 1000

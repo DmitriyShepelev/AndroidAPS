@@ -36,7 +36,7 @@ object ProfileUtil {
                 }
 
             // System.out.println("Current time: " + currentTime + " Next Time: " + lastHour);
-            (currentTime until lastHour).forEach { j ->
+            (currentTime until lastHour).forEach { _ ->
                 stringBuilder.append(String.format(Locale.ENGLISH, "%.3f", pumpType.determineCorrectBasalSize(current.value)))
                 stringBuilder.append(" ")
             }
