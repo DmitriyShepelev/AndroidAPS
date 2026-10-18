@@ -101,6 +101,7 @@ import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
+import app.aaps.core.objects.extensions.bolusLookbackMs
 import app.aaps.core.objects.extensions.iobCalc
 
 @Singleton
@@ -459,7 +460,7 @@ class DataHandlerMobile @Inject constructor(
 
     private fun regularInsulinActivityShareAt(time: Long, diaHours: Double, totalActivity: Double): Double {
         if (totalActivity == 0.0) return 0.0
-        val windowStart = time - (diaHours * 3600000.0).toLong()
+        val windowStart = time - bolusLookbackMs(diaHours)
         val boluses = persistenceLayer.getBolusesFromTime(windowStart, true).blockingGet()
         var regularActivity = 0.0
         boluses.forEach { t ->

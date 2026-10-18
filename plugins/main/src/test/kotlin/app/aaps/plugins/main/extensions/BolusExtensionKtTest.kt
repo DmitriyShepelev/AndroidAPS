@@ -6,6 +6,8 @@ import app.aaps.core.data.time.T
 import app.aaps.core.interfaces.insulin.Insulin
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.ui.UiInteraction
+import app.aaps.core.objects.extensions.REGULAR_INSULIN_MAX_DURATION_MS
+import app.aaps.core.objects.extensions.bolusLookbackMs
 import app.aaps.core.objects.extensions.iobCalc
 import app.aaps.plugins.insulin.InsulinLyumjevPlugin
 import app.aaps.shared.tests.TestBaseWithProfile
@@ -59,5 +61,60 @@ class BolusExtensionKtTest : TestBaseWithProfile() {
 
         // Per-bolus cfg should differ from plugin default at 30min post-bolus for 2U
         assertThat(withCfg.iobContrib).isNotEqualTo(withoutCfg.iobContrib)
+    }
+
+    private fun regularBolus(diaHours: Double, peakMinutes: Long = 0L) =
+        BS(timestamp = now, amount = 4.0, type = BS.Type.NORMAL).apply {
+            icfg = ICfg(insulinLabel = "Regular Insulin", insulinEndTime = (diaHours * 3600000.0).toLong(), peak = peakMinutes * 60000L)
+        }
+
+    private fun BS.at(minutes: Double) = iobCalc(activePlugin, now + (minutes * 60000.0).toLong(), dia)
+
+    @Test fun regularInsulin_hasOnsetLagAndEndsAtDuration() {
+        val bolus = regularBolus(diaHours = 8.0)
+        assertThat(bolus.at(-1.0).iobContrib).isEqualTo(0.0)
+        assertThat(bolus.at(0.0).iobContrib).isEqualTo(4.0)
+        assertThat(bolus.at(20.0).iobContrib).isEqualTo(4.0)
+        assertThat(bolus.at(20.0).activityContrib).isEqualTo(0.0)
+        assertThat(bolus.at(479.0).iobContrib).isLessThan(0.01)
+        assertThat(bolus.at(480.0).iobContrib).isEqualTo(0.0)
+    }
+
+    @Test fun regularInsulin_peaksNearDefaultPeakAndIsConsistent() {
+        val bolus = regularBolus(diaHours = 8.0)
+        val peakMinute = (31..479).maxBy { bolus.at(it.toDouble()).activityContrib }
+        assertThat(peakMinute.toDouble()).isWithin(2.0).of(180.0)
+
+        var previousIob = 4.0
+        var integratedActivity = 0.0
+        for (minute in 31..479) {
+            val current = bolus.at(minute.toDouble())
+            assertThat(current.iobContrib).isAtMost(previousIob + 1e-9)
+            assertThat(current.activityContrib).isAtLeast(0.0)
+            val derivative = (bolus.at(minute - 0.5).iobContrib - bolus.at(minute + 0.5).iobContrib)
+            assertThat(current.activityContrib).isWithin(1e-4).of(derivative)
+            integratedActivity += current.activityContrib
+            previousIob = current.iobContrib
+        }
+        assertThat(integratedActivity).isWithin(0.05).of(4.0)
+    }
+
+    @Test fun regularInsulin_handlesShortDurationsAndLegacyPeaks() {
+        for (diaHours in listOf(4.0, 6.0, 16.0)) {
+            for (peak in listOf(0L, 20L, 300L)) {
+                val bolus = regularBolus(diaHours, peak)
+                for (minute in 0..(diaHours * 60).toInt()) {
+                    val result = bolus.at(minute.toDouble())
+                    assertThat(result.iobContrib.isFinite()).isTrue()
+                    assertThat(result.activityContrib.isFinite()).isTrue()
+                    assertThat(result.iobContrib).isIn(com.google.common.collect.Range.closed(0.0, 4.0))
+                }
+            }
+        }
+    }
+
+    @Test fun bolusLookback_coversLongestRegularDuration() {
+        assertThat(bolusLookbackMs(5.0)).isEqualTo(REGULAR_INSULIN_MAX_DURATION_MS)
+        assertThat(bolusLookbackMs(20.0)).isEqualTo(20L * 3600000L)
     }
 }

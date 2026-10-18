@@ -49,6 +49,6 @@ enum class DoubleKey(
     ApsAutoIsfSmbMaxRangeExtension("openapsama_smb_max_range_extension", 1.0, 1.0, 5.0, defaultedBySM = true),
 
     // Regular Insulin: separate DIA configuration (hours)
-    RegularInsulinDia("regular_insulin_dia_hours", 6.0, 4.0, 16.0, defaultedBySM = true),
+    RegularInsulinDia("regular_insulin_dia_hours", 8.0, 4.0, 16.0, defaultedBySM = true),
 
 }

@@ -8,6 +8,18 @@ import app.aaps.core.interfaces.plugin.ActivePlugin
 import kotlin.math.exp
 import kotlin.math.pow
 
+/** Delay before injected Regular insulin starts acting. */
+const val REGULAR_INSULIN_LAG_MINUTES = 30.0
+
+/** Time from injection to peak Regular insulin activity when a bolus has no stored peak. */
+const val REGULAR_INSULIN_DEFAULT_PEAK_MINUTES = 180.0
+
+/** Longest Regular insulin duration accepted by the RegularInsulinDia preference. */
+const val REGULAR_INSULIN_MAX_DURATION_MS = 16L * 60 * 60 * 1000
+
+/** Bolus lookback covering both the profile DIA and the longest permitted Regular insulin duration. */
+fun bolusLookbackMs(diaHours: Double): Long = maxOf((diaHours * 3600000.0).toLong(), REGULAR_INSULIN_MAX_DURATION_MS)
+
 fun BS.iobCalc(activePlugin: ActivePlugin, time: Long, dia: Double): Iob {
     if (!isValid || type == BS.Type.PRIMING) return Iob()
 
@@ -19,11 +31,10 @@ fun BS.iobCalc(activePlugin: ActivePlugin, time: Long, dia: Double): Iob {
         return insulinInterface.iobCalcForTreatment(this, time, dia)
     }
 
-    // If the bolus was recorded as Regular Insulin, use cubic decay B*(1 - 3(t/d)^2 + 2(t/d)^3)
     val label = cfg.insulinLabel
     if (label.equals("Regular Insulin", ignoreCase = true) || label.equals("Humulin R", ignoreCase = true)) {
         val diaHours = if (cfg.insulinEndTime > 0) cfg.insulinEndTime / 3600000.0 else dia
-        return regularInsulinIobCalc(time, diaHours)
+        return regularInsulinIobCalc(time, diaHours, cfg.peak / 60000.0)
     }
 
     // Compute using Oref curve with custom DIA and peak coming from the bolus-specific configuration.
@@ -64,27 +75,35 @@ private fun BS.orefIobCalcUsingParams(time: Long, diaHours: Double, peakMinutes:
     return result
 }
 
-private fun BS.regularInsulinIobCalc(time: Long, diaHours: Double): Iob {
+/**
+ * Regular insulin: full IOB during an onset lag, then the oref exponential curve over the
+ * remaining duration. The IOB expression is rearranged to avoid dividing by (1 - a).
+ */
+private fun BS.regularInsulinIobCalc(time: Long, diaHours: Double, storedPeakMinutes: Double): Iob {
     val result = Iob()
-    if (amount == 0.0) return result
+    val totalMinutes = diaHours * 60.0
+    if (amount == 0.0 || !totalMinutes.isFinite() || totalMinutes <= REGULAR_INSULIN_LAG_MINUTES) return result
 
-    val bolusTime = timestamp
-    val tMinutes = (time - bolusTime) / 1000.0 / 60.0
-    val dMinutes = diaHours * 60.0
-    if (tMinutes <= 0.0) return result
-    if (tMinutes >= dMinutes) return result
+    val tMinutes = (time - timestamp) / 60000.0
+    if (tMinutes < 0.0 || tMinutes >= totalMinutes) return result
+    if (tMinutes <= REGULAR_INSULIN_LAG_MINUTES) {
+        result.iobContrib = amount
+        return result
+    }
 
-    // x = t/d in [0,1]
-    val x = tMinutes / dMinutes
-    // IOB remaining fraction f(x) = 1 - 3x^2 + 2x^3
-    val fractionRemaining = 1 - 3 * x.pow(2.0) + 2 * x.pow(3.0)
-    result.iobContrib = amount * fractionRemaining
+    val td = totalMinutes - REGULAR_INSULIN_LAG_MINUTES
+    val peakFromInjection = if (storedPeakMinutes > REGULAR_INSULIN_LAG_MINUTES) storedPeakMinutes else REGULAR_INSULIN_DEFAULT_PEAK_MINUTES
+    // The oref curve requires 0 < tp < td/2; stay clear of the singular boundary.
+    val tp = (peakFromInjection - REGULAR_INSULIN_LAG_MINUTES).coerceIn(0.1 * td, 0.45 * td)
+    val t = tMinutes - REGULAR_INSULIN_LAG_MINUTES
+    val tau = tp * (1 - tp / td) / (1 - 2 * tp / td)
+    val a = 2 * tau / td
+    val s = 1 / (1 - a + (1 + a) * exp(-td / tau))
+    val expT = exp(-t / tau)
 
-    // Activity is the time derivative of IOB (rate of insulin effect), positive magnitude as elsewhere
-    // d/dt [B * (1 - 3x^2 + 2x^3)] where x=t/d -> B * ( -6x + 6x^2) * (1/d)
-    val diob_dt = amount * (-6 * x + 6 * x * x) / dMinutes
-    // Convert per-minute derivative to the activity scale used across the app (per 5 minutes)
-    // Existing Oref activity is in U/min terms combined with sensitivity later using *5; keep units comparable
-    result.activityContrib = -diob_dt // negative derivative means glucose-lowering effect; upstream multiplies by -sens*5
+    // activityContrib is U/min like the oref curves; callers multiply by sensitivity and 5.
+    result.activityContrib = amount * (s / (tau * tau)) * t * (1 - t / td) * expT
+    result.iobContrib = (amount * (1 - s * ((t * t / (tau * td) - (1 - a) * (t / tau + 1)) * expT + (1 - a))))
+        .coerceIn(0.0, amount)
     return result
 }

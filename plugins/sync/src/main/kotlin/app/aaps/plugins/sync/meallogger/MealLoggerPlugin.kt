@@ -1,6 +1,8 @@
 package app.aaps.plugins.sync.meallogger
 
 import android.content.Context
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.preference.PreferenceManager
 import app.aaps.core.data.model.BS
 import app.aaps.core.data.model.DS
@@ -37,7 +39,9 @@ import app.aaps.plugins.sync.meallogger.models.*
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import kotlinx.coroutines.*
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -54,6 +58,7 @@ class MealLoggerPlugin @Inject constructor(
     private val aapsSchedulers: AapsSchedulers,
     private val context: Context,
     private val foodDatabaseProvider: FoodDatabaseProvider,
+    private val localJournal: LocalJournal,
     private val activePlugin: ActivePlugin,
     private val mealLoggerBackendApi: MealLoggerBackendApi,
     private val persistenceLayer: PersistenceLayer,
@@ -74,7 +79,7 @@ class MealLoggerPlugin @Inject constructor(
     aapsLogger, rh
 ) {
     private val disposable = CompositeDisposable()
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     
     // Favorites storage keys
     private val FAVORITE_MEALS_KEY = "meal_logger_favorite_meals"
@@ -83,11 +88,9 @@ class MealLoggerPlugin @Inject constructor(
     private val RECENT_MEALS_KEY = "meal_logger_recent_meals"
     private val MAX_RECENT_MEALS = 5
     
-    // Pending uploads queue
-    private val pendingUploads = mutableListOf<MealEntry>()
-    
     override fun onStart() {
         super.onStart()
+        if (!scope.isActive) scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         
         // Subscribe to meal logging events
         disposable += rxBus
@@ -176,50 +179,23 @@ class MealLoggerPlugin @Inject constructor(
         }
     }
     
-    /**
-     * Log a meal and upload to Nightscout
-     */
-    fun logMeal(mealEntry: MealEntry, additionalContext: String? = null, callback: ((Boolean, String?) -> Unit)? = null) {
+    /** Save a meal locally; this operation does not modify pump or loop treatments. */
+    fun logMeal(mealEntry: MealEntry, callback: ((Boolean, String?) -> Unit)? = null) {
         scope.launch {
             try {
-                // Calculate insulin dose
-                val doseResult = calculateInsulinDoseInternal(mealEntry)
-                
-                // Insert insulin boluses into the database if present
-                insertInsulinBoluses(mealEntry)
-                
-                // Upload to Nightscout via V3 API
-                val uploadSuccess = uploadMealToNightscout(mealEntry)
-                
-                // Add to recent meals
-                addToRecentMeals(mealEntry)
+                importRecentMeals()
+                localJournal.save(JournalEvent(mealEntry.id, "meal", mealEntry.timestamp, serializeMealEntry(mealEntry, true)))
+                try {
+                    addToRecentMeals(mealEntry)
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.MEALLOGGER, "Meal saved, but recent-meal shortcut could not be updated", e)
+                }
                 
                 withContext(Dispatchers.Main) {
-                    if (uploadSuccess) {
-                        rxBus.send(EventMealLogged(mealEntry, doseResult))
-                        rxBus.send(EventMealUploadedToNightscout(mealEntry.id, true))
-                        rxBus.send(EventMealLoggerStatus("Meal logged successfully", true))
-                        callback?.invoke(true, null)
-                    } else {
-                        // Add to pending uploads for retry
-                        pendingUploads.add(mealEntry)
-                        rxBus.send(EventMealLogged(mealEntry, doseResult))
-                        rxBus.send(EventMealUploadedToNightscout(mealEntry.id, false, "Upload pending"))
-                        rxBus.send(EventMealLoggerStatus("Meal logged, upload pending", false))
-                        callback?.invoke(true, "Upload pending - will retry")
-                    }
+                    rxBus.send(EventMealLogged(mealEntry, null))
+                    rxBus.send(EventMealLoggerStatus("Meal saved on this phone", true))
+                    callback?.invoke(true, null)
                 }
-                
-                aapsLogger.info(LTag.MEALLOGGER, "Meal logged: ${mealEntry.name}, carbs: ${mealEntry.nutrition.carbohydrate}g")
-
-                // Request AI-suggested dose from backend if enabled
-                val aiEnabled = sp.getBoolean("meal_logger_ai_suggestion_enabled", true)
-                if (aiEnabled) {
-                    withContext(Dispatchers.Main) {
-                        requestAIMealDose(mealEntry, additionalContext)
-                    }
-                }
-                
             } catch (e: Exception) {
                 aapsLogger.error(LTag.MEALLOGGER, "Error logging meal", e)
                 withContext(Dispatchers.Main) {
@@ -227,6 +203,118 @@ class MealLoggerPlugin @Inject constructor(
                     callback?.invoke(false, e.message)
                 }
             }
+        }
+    }
+
+    private fun importRecentMeals() {
+        if (sp.getBoolean("meal_logger_journal_migrated", false)) return
+        getRecentMeals().forEach { meal ->
+            if (localJournal.find(meal.id) == null) {
+                localJournal.save(JournalEvent(meal.id, "meal", meal.timestamp, serializeMealEntry(meal, true)))
+            }
+        }
+        sp.putBoolean("meal_logger_journal_migrated", true)
+    }
+
+    fun saveJournalEvent(type: String, timestamp: Long, data: JSONObject, id: String = UUID.randomUUID().toString(), callback: (Result<JournalEvent>) -> Unit) {
+        scope.launch {
+            val result = runCatching {
+                require(timestamp > 0 && timestamp <= System.currentTimeMillis() + 60000L)
+                when (type) {
+                    "injection" -> {
+                        require(data.getString("insulinType") in listOf("Lyumjev", "Regular Insulin"))
+                        require(data.getDouble("units").let { it.isFinite() && it > 0 })
+                    }
+                    "workout" -> {
+                        require(data.getString("name").isNotBlank())
+                        if (data.has("endTimestamp")) require(data.getLong("endTimestamp") >= timestamp)
+                    }
+                    "checkin" -> require(data.getString("note").isNotBlank())
+                    else -> throw IllegalArgumentException("Unknown journal event type: $type")
+                }
+                importRecentMeals()
+                JournalEvent(id, type, timestamp, data).also(localJournal::save)
+            }
+            result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not save journal event", it) }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
+    fun listJournalEvents(callback: (Result<List<JournalEvent>>) -> Unit) {
+        scope.launch {
+            val result = runCatching {
+                importRecentMeals()
+                localJournal.list()
+            }
+            result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not read journal", it) }
+
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
+    fun mealFromJournal(event: JournalEvent): MealEntry? =
+        if (event.type == "meal") deserializeMealEntry(event.data) else null
+
+    fun exportJournal(from: Long, until: Long, callback: (Result<String>) -> Unit) {
+        scope.launch {
+            val result = runCatching {
+                require(from < until && until <= System.currentTimeMillis() + 86400000L)
+                importRecentMeals()
+                val events = JSONArray()
+                localJournal.list(from, until).asReversed().forEach { event ->
+                    events.put(JSONObject(event.data.toString()).apply {
+                        put("id", event.id)
+                        put("type", event.type)
+                        put("timestamp", event.timestamp)
+                    })
+                }
+
+                val glucose = JSONArray()
+                persistenceLayer.getBgReadingsDataFromTimeToTime(from, until, true).filter { it.isValid }.forEach {
+                    glucose.put(JSONObject().put("timestamp", it.timestamp).put("mgdl", it.value))
+                }
+                val boluses = JSONArray()
+                persistenceLayer.getBolusesFromTimeToTime(from, until, true).filter { it.isValid }.forEach {
+                    boluses.put(JSONObject().put("timestamp", it.timestamp).put("units", it.amount)
+                        .put("type", it.type.name).put("accountInLoop", it.accountInLoop)
+                        .put("insulinLabel", it.icfg?.insulinLabel))
+                }
+                val basals = JSONArray()
+                persistenceLayer.getTemporaryBasalsActiveBetweenTimeAndTime(from, until).filter { it.isValid }.forEach {
+                    basals.put(JSONObject().put("timestamp", it.timestamp).put("durationMs", it.duration)
+                        .put("rate", it.rate).put("isAbsolute", it.isAbsolute).put("type", it.type.name))
+                }
+                val extended = JSONArray()
+                persistenceLayer.getExtendedBolusesStartingFromTimeToTime(0L, until, true)
+                    .filter { it.isValid && it.end > from }.forEach {
+                        extended.put(JSONObject().put("timestamp", it.timestamp).put("durationMs", it.duration)
+                            .put("units", it.amount).put("emulatingTempBasal", it.isEmulatingTempBasal))
+                    }
+                JSONObject().put("schemaVersion", 1).put("from", from).put("until", until)
+                    .put("generatedAt", System.currentTimeMillis()).put("journalEvents", events)
+                    .put("glucose", glucose).put("aapsBoluses", boluses).put("temporaryBasals", basals)
+                    .put("extendedBoluses", extended)
+                    .put("limitations", "Only temporary basal changes are included, not the scheduled basal profile. Journal injections are record-only and do not alter AAPS loop calculations.")
+                    .toString(2)
+            }
+            result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not prepare journal export", it) }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
+    fun exportJournalTo(resolver: ContentResolver, uri: Uri, from: Long, until: Long, callback: (Result<Unit>) -> Unit) {
+        exportJournal(from, until) { exportResult ->
+            exportResult.onSuccess { json ->
+                scope.launch {
+                    val written = runCatching {
+                        resolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(json) }
+                            ?: error("Could not open the selected file")
+                        sp.putLong("meal_logger_last_export", System.currentTimeMillis())
+                    }
+                    written.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not export local journal", it) }
+                    withContext(Dispatchers.Main) { callback(written) }
+                }
+            }.onFailure { callback(Result.failure(it)) }
         }
     }
     
@@ -386,7 +474,7 @@ class MealLoggerPlugin @Inject constructor(
      * This allows users to see what dose the AI would suggest before committing to log the meal.
      */
     fun requestAIDoseSuggestionPreview(mealEntry: MealEntry, additionalContext: String? = null) {
-        val aiEnabled = sp.getBoolean("meal_logger_ai_suggestion_enabled", true)
+        val aiEnabled = sp.getBoolean("meal_logger_ai_suggestion_enabled", false)
         if (!aiEnabled) {
             rxBus.send(EventMealLoggerStatus("AI suggestions are disabled", false))
             return
@@ -1225,30 +1313,6 @@ class MealLoggerPlugin @Inject constructor(
         )
     }
     
-    /**
-     * Retry pending uploads
-     */
-    fun retryPendingUploads() {
-        scope.launch {
-            val pending = pendingUploads.toList()
-            pendingUploads.clear()
-            
-            for (meal in pending) {
-                val success = uploadMealToNightscout(meal)
-                if (!success) {
-                    pendingUploads.add(meal)
-                } else {
-                    rxBus.send(EventMealUploadedToNightscout(meal.id, true))
-                }
-            }
-        }
-    }
-    
-    /**
-     * Get pending upload count
-     */
-    fun getPendingUploadCount(): Int = pendingUploads.size
-    
     // ================== Recent Meals ==================
     
     /**
@@ -1321,35 +1385,23 @@ class MealLoggerPlugin @Inject constructor(
         sp.putString(RECENT_MEALS_KEY, jsonArray.toString())
     }
     
-    /**
-     * Update meal in Nightscout (for editing existing meals)
-     */
+    /** Update the same local meal record; never create a remote duplicate. */
     fun updateMeal(mealEntry: MealEntry, callback: ((Boolean, String?) -> Unit)? = null) {
         scope.launch {
             try {
-                // Update local storage
-                updateRecentMeal(mealEntry)
-                
-                // Update insulin boluses in the database (delete old ones and insert new)
-                updateInsulinBoluses(mealEntry)
-                
-                // Re-upload to Nightscout (will create a new entry with same ID, replacing old one)
-                val uploadSuccess = uploadMealToNightscout(mealEntry)
-                
-                withContext(Dispatchers.Main) {
-                    if (uploadSuccess) {
-                        rxBus.send(EventMealUpdated(mealEntry, true))
-                        rxBus.send(EventMealLoggerStatus("Meal updated successfully", true))
-                        callback?.invoke(true, null)
-                    } else {
-                        rxBus.send(EventMealUpdated(mealEntry, false, "Upload failed"))
-                        rxBus.send(EventMealLoggerStatus("Meal updated locally, sync pending", false))
-                        callback?.invoke(true, "Upload pending - will retry")
-                    }
+                importRecentMeals()
+                check(localJournal.find(mealEntry.id)?.type == "meal") { "Meal not found in local journal" }
+                localJournal.save(JournalEvent(mealEntry.id, "meal", mealEntry.timestamp, serializeMealEntry(mealEntry, true)))
+                try {
+                    updateRecentMeal(mealEntry)
+                } catch (e: Exception) {
+                    aapsLogger.error(LTag.MEALLOGGER, "Meal updated, but recent-meal shortcut could not be updated", e)
                 }
-                
-                aapsLogger.info(LTag.MEALLOGGER, "Meal updated: ${mealEntry.name}")
-                
+                withContext(Dispatchers.Main) {
+                    rxBus.send(EventMealUpdated(mealEntry, true))
+                    rxBus.send(EventMealLoggerStatus("Meal updated on this phone", true))
+                    callback?.invoke(true, null)
+                }
             } catch (e: Exception) {
                 aapsLogger.error(LTag.MEALLOGGER, "Error updating meal", e)
                 withContext(Dispatchers.Main) {

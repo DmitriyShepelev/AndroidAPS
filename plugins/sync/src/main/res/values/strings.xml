@@ -347,6 +347,31 @@
     
     <!-- Meal Logger UI -->
     <string name="meal_logger_ready">Ready to log meals</string>
+    <string name="meal_logger_local_journal">Local journal</string>
+    <string name="meal_logger_no_backup">No journal export yet. Records stay on this phone.</string>
+    <string name="meal_logger_last_backup">Last export: %1$s</string>
+    <string name="meal_logger_record_injection">Record injection taken</string>
+    <string name="meal_logger_record_workout">Start or finish workout</string>
+    <string name="meal_logger_record_checkin">Add a short check-in</string>
+    <string name="meal_logger_history">History</string>
+    <string name="meal_logger_export">Export</string>
+    <string name="meal_logger_local_saved">Saved on this phone</string>
+    <string name="meal_logger_choose_range">Choose export range</string>
+    <string name="meal_logger_seven_days">Last 7 days</string>
+    <string name="meal_logger_thirty_days">Last 30 days</string>
+    <string name="meal_logger_all_history">All history</string>
+    <string name="meal_logger_insulin_type">Insulin</string>
+    <string name="meal_logger_insulin_time">Injection time: %1$s (tap to change)</string>
+    <string name="meal_logger_journal_injection_note">Journal only: this does not change pump delivery, displayed IOB, or closed-loop calculations.</string>
+    <string name="meal_logger_workout_name">Workout name</string>
+    <string name="meal_logger_workout_details">Optional: exercises, loads, sets and reps</string>
+    <string name="meal_logger_workout_started">Workout started</string>
+    <string name="meal_logger_workout_finished">Workout finished</string>
+    <string name="meal_logger_finish_workout">Finish workout: %1$s?</string>
+    <string name="meal_logger_checkin_hint">Energy, hunger, bedtime, or anything unusual</string>
+    <string name="meal_logger_empty_history">No journal entries yet</string>
+    <string name="meal_logger_history_title">Local history (newest first)</string>
+    <string name="meal_logger_export_done">Journal exported</string>
     <string name="meal_logger_search_food">Search Food</string>
     <string name="meal_logger_search_hint">Search food database…</string>
     <string name="meal_logger_search">Search</string>
@@ -451,7 +476,11 @@
     
     <!-- AI-Suggested Dose -->
     <string name="meal_logger_ai_suggestion_enabled">Enable AI Dose Suggestions</string>
-    <string name="meal_logger_ai_suggestion_summary">Request AI-powered insulin dose suggestions when logging meals</string>
+    <string name="meal_logger_ai_suggestion_summary">Enable manual requests to an external AI service; logging never sends data automatically</string>
+    <string name="meal_logger_show_dose_estimates">Show legacy dose estimates</string>
+    <string name="meal_logger_show_dose_estimates_summary">Optional meal estimates; separate from the local journal and not an exercise dosing plan</string>
+    <string name="meal_logger_legacy_injection_fields">Legacy meal-linked insulin fields</string>
+    <string name="meal_logger_legacy_injection_fields_summary">Optional relative-to-meal records; use Record injection taken for actual timestamps. Do not log the same injection twice.</string>
     <string name="meal_logger_ai_suggested_dose">🤖 AI-Suggested Dose</string>
     <string name="meal_logger_ai_dose_loading">Getting AI dose suggestion…</string>
     <string name="meal_logger_ai_dose_error">AI suggestion error: %1$s</string>
@@ -478,7 +507,7 @@
     
     <!-- Recent Meals -->
     <string name="meal_logger_recent_meals">Recent Meals</string>
-    <string name="meal_logger_recent_meals_edit">Tap to edit</string>
+    <string name="meal_logger_recent_meals_edit">Tap to log again; use the pencil to edit</string>
     <string name="meal_logger_recent_meals_empty">No recent meals</string>
     <string name="meal_logger_edit_meal_title">Edit Meal</string>
     <string name="meal_logger_update_meal">Update Meal</string>

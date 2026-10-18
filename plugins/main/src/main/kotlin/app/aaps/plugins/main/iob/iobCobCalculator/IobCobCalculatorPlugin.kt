@@ -47,6 +47,7 @@ import app.aaps.core.keys.Preferences
 import app.aaps.core.keys.StringKey
 import app.aaps.core.objects.extensions.combine
 import app.aaps.core.objects.extensions.convertedToAbsolute
+import app.aaps.core.objects.extensions.bolusLookbackMs
 import app.aaps.core.objects.extensions.iobCalc
 import app.aaps.core.objects.extensions.plus
 import app.aaps.core.objects.extensions.round
@@ -319,7 +320,7 @@ class IobCobCalculatorPlugin @Inject constructor(
     fun calculateBolusIobByInsulinLabel(now: Long = dateUtil.now()): Map<String, IobTotal> {
         val profile = profileFunction.getProfile() ?: return emptyMap()
         val map = LinkedHashMap<String, IobTotal>()
-        val boluses = persistenceLayer.getBolusesFromTime(now - range(), true).blockingGet()
+        val boluses = persistenceLayer.getBolusesFromTime(now - bolusRange(), true).blockingGet()
         boluses.forEach { b ->
             if (b.isValid && b.timestamp < now) {
                 var label = b.icfg?.insulinLabel ?: activePlugin.activeInsulin.friendlyName
@@ -548,6 +549,9 @@ class IobCobCalculatorPlugin @Inject constructor(
      */
     private fun range(): Long = ((profileFunction.getProfile()?.dia ?: Constants.defaultDIA) * 60 * 60 * 1000).toLong()
 
+    /** Bolus lookback also covers long-acting Regular insulin doses. */
+    private fun bolusRange(): Long = bolusLookbackMs(profileFunction.getProfile()?.dia ?: Constants.defaultDIA)
+
     override fun calculateIobFromBolus(): IobTotal = calculateIobFromBolusToTime(dateUtil.now())
 
     /**
@@ -567,7 +571,7 @@ class IobCobCalculatorPlugin @Inject constructor(
         val divisor = preferences.get(DoubleKey.ApsAmaBolusSnoozeDivisor)
         assert(divisor > 0)
 
-        val boluses = persistenceLayer.getBolusesFromTime(toTime - range(), true).blockingGet()
+        val boluses = persistenceLayer.getBolusesFromTime(toTime - bolusRange(), true).blockingGet()
 
         boluses.forEach { t ->
             // Skip boluses not accounted in loop when calculating IOB for loop decisions

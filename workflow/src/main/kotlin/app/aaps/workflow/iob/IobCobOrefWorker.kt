@@ -35,6 +35,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
+import app.aaps.core.objects.extensions.bolusLookbackMs
 import app.aaps.core.objects.extensions.iobCalc
 
 class IobCobOrefWorker @Inject internal constructor(
@@ -284,7 +285,7 @@ class IobCobOrefWorker @Inject internal constructor(
 
 private fun IobCobOrefWorker.regularInsulinActivityShareAt(time: Long, diaHours: Double, totalActivity: Double): Double {
     if (totalActivity <= 0.0) return 0.0
-    val windowStart = time - (diaHours * 3600000.0).toLong()
+    val windowStart = time - bolusLookbackMs(diaHours)
     val boluses = persistenceLayer.getBolusesFromTime(windowStart, true).blockingGet()
     var regularActivity = 0.0
     boluses.forEach { t ->

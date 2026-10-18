@@ -14,6 +14,11 @@ import app.aaps.plugins.sync.meallogger.models.NutritionData
 import com.google.android.material.textfield.TextInputEditText
 import java.util.UUID
 
+internal fun parseCustomServingLabel(label: String?): Pair<String, String>? {
+    val match = label?.trim()?.let { """(\d+(?:\.\d+)?)\s*(.*)""".toRegex().matchEntire(it) } ?: return null
+    return match.groupValues[1] to match.groupValues[2].ifBlank { "serving" }
+}
+
 /**
  * Dialog for creating custom food items with manual nutrition entry
  */
@@ -92,10 +97,11 @@ class CustomFoodDialog(
     }
 
     private fun populateFields(food: FoodProduct) {
+        val serving = parseCustomServingLabel(food.servingSize)
         nameInput.setText(food.name)
         brandInput.setText(food.brand ?: "")
-        servingSizeInput.setText(food.servingSizeGrams?.toString() ?: "1")
-        servingUnitInput.setText(food.servingSize ?: "serving")
+        servingSizeInput.setText(serving?.first ?: food.servingSizeGrams?.toString() ?: "1")
+        servingUnitInput.setText(serving?.second ?: "serving")
         caloriesInput.setText(food.nutrition.calories.toString())
         carbsInput.setText(food.nutrition.carbohydrate.toString())
         proteinInput.setText(food.nutrition.protein.toString())
@@ -119,6 +125,19 @@ class CustomFoodDialog(
             return false
         }
 
+        val serving = servingSizeInput.text.toString().toDoubleOrNull()
+        if (serving == null || !serving.isFinite() || serving <= 0) {
+            servingSizeInput.error = "Enter a positive serving size"
+            return false
+        }
+        for (field in listOf(caloriesInput, proteinInput, fatInput, fiberInput, sugarInput, sugarAlcoholsInput, sodiumInput)) {
+            if (field.text.isNullOrBlank()) continue
+            val value = field.text.toString().toDoubleOrNull()
+            if (value == null || !value.isFinite() || value < 0) {
+                field.error = "Enter a non-negative number"
+                return false
+            }
+        }
         return true
     }
 
@@ -149,16 +168,14 @@ class CustomFoodDialog(
         )
 
         // Convert to grams if unit is oz
-        val servingSizeGrams = if (servingUnit.equals("oz", ignoreCase = true) ||
-            servingUnit.equals("ounce", ignoreCase = true) ||
-            servingUnit.equals("ounces", ignoreCase = true)) {
-            servingSizeValue * 28.3495
-        } else {
-            servingSizeValue
+        val servingSizeGrams = when (servingUnit.lowercase()) {
+            "g", "gram", "grams" -> servingSizeValue
+            "oz", "ounce", "ounces" -> servingSizeValue * 28.3495
+            else -> null
         }
 
         // Calculate per-100g values if serving size is provided in grams (or converted to grams)
-        val nutritionPer100g = if (servingSizeGrams > 0) {
+        val nutritionPer100g = if (servingSizeGrams != null) {
             val factor = 100.0 / servingSizeGrams
             NutritionData(
                 calories = calories * factor,
@@ -186,4 +203,5 @@ class CustomFoodDialog(
             isNutritionPer100g = false
         )
     }
+
 }

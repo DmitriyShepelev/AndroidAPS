@@ -29,7 +29,19 @@
             android:key="meal_logger_ai_suggestion_enabled"
             android:title="@string/meal_logger_ai_suggestion_enabled"
             android:summary="@string/meal_logger_ai_suggestion_summary"
-            android:defaultValue="true" />
+            android:defaultValue="false" />
+
+        <SwitchPreference
+            android:key="meal_logger_show_dose_estimates"
+            android:title="@string/meal_logger_show_dose_estimates"
+            android:summary="@string/meal_logger_show_dose_estimates_summary"
+            android:defaultValue="false" />
+
+        <SwitchPreference
+            android:key="meal_logger_legacy_injection_fields"
+            android:title="@string/meal_logger_legacy_injection_fields"
+            android:summary="@string/meal_logger_legacy_injection_fields_summary"
+            android:defaultValue="false" />
 
     </PreferenceCategory>
 
