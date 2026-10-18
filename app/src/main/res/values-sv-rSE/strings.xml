@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">Inställningar för %1$s</string>
     <string name="nav_exit">Avsluta</string>
     <string name="delta">Delta</string>
-    <string name="save">Spara</string>
     <string name="wear">Klocka (Wear)</string>
     <string name="nav_about">Om</string>
     <string name="sensitivity_warning">Genom att slå på Autosens funktionen, kom ihåg att skriva in alla KH. Annars kommer programmet göra fel i beräkningar av känslighet (ISF)!!</string>
-    <string name="invalid">OGILTIG</string>
     <string name="gradually_increase_notification_volume">Öka volymen gradvis för larm och aviseringar</string>
     <string name="localalertsettings_title">Lokala larm</string>
     <string name="enable_missed_bg_readings_alert">Varna om BG-data saknas</string>

@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s configuració</string>
     <string name="nav_exit">Sortir</string>
     <string name="delta">Delta</string>
-    <string name="save">Desar</string>
     <string name="wear">Wear</string>
     <string name="nav_about">Quant a</string>
     <string name="sensitivity_warning">En activar la funció Autosens, recordeu introduir tots els carbs consumits. En cas contrari, les desviacions de carbs seran identificades erroniament com canvis de sensibilitat!!</string>
-    <string name="invalid">NO VÀLID</string>
     <string name="gradually_increase_notification_volume">Augmentar gradualment el volum d\'alertes i avisos</string>
     <string name="localalertsettings_title">Alertes locals</string>
     <string name="enable_missed_bg_readings_alert">Alerta si no es reben dades de glucèmia</string>

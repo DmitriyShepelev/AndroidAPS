@@ -68,7 +68,6 @@
     <string name="menu_none">Nenhum</string>
     <string name="menu_default">Padrão</string>
     <string name="menu_menu">Menu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">Solicitação de Meta Temporária</string>
     <string name="action_quick_wizard_confirmation">Solicitação do Assistente Rápido</string>
     <string name="action_treatment_confirmation">Solicitação de Tratamento</string>
@@ -116,7 +115,6 @@
     <string name="color_name_gray">cinza</string>
     <string name="color_name_bluegray">cinza azulado</string>
     <string name="color_name_white">branco</string>
-    <string name="color_name_black">preto</string>
     <string name="color_name_multicolor">multicor</string>
     <string name="pref_simplify_ui">Simplificar UI</string>
     <string name="pref_simplify_ui_sum">Mostrar apenas o tempo e GLIC</string>

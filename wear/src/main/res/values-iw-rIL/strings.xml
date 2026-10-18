@@ -77,7 +77,6 @@
     <string name="menu_none">ללא</string>
     <string name="menu_default">ברירת מחדל</string>
     <string name="menu_menu">תפריט</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">התבקש ערך מטרה זמני</string>
     <string name="action_quick_wizard_confirmation">התבקש אשף מהיר</string>
     <string name="action_user_action_confirmation">נחוצה פעולת משתמש</string>
@@ -126,7 +125,6 @@
     <string name="color_name_gray">אפור</string>
     <string name="color_name_bluegray">כחול-אפור</string>
     <string name="color_name_white">לבן</string>
-    <string name="color_name_black">שחור</string>
     <string name="color_name_multicolor">צבעוני</string>
     <string name="pref_simplify_ui">פשט את הממשק</string>
     <string name="pref_simplify_ui_sum">מציג רק את השעה ואת רמת הסוכר</string>

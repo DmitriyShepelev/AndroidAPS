@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s Preferințe</string>
     <string name="nav_exit">Ieșire</string>
     <string name="delta">Diferență</string>
-    <string name="save">Salvează</string>
     <string name="wear">Ceas</string>
     <string name="nav_about">Despre</string>
     <string name="sensitivity_warning">Trebuie introduși toți carbo la pornirea Autosens. În caz contrar, acțiunea carbo va fi percepută ca schimbare a sensibilității!</string>
-    <string name="invalid">INVALID</string>
     <string name="gradually_increase_notification_volume">Creşterea treptată a volumului pentru alerte şi notificări</string>
     <string name="localalertsettings_title">Alerte locale</string>
     <string name="enable_missed_bg_readings_alert">Alarmează dacă nu se primesc glicemii</string>

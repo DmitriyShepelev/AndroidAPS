@@ -781,7 +781,6 @@ class MealLoggerPlugin @Inject constructor(
             targetBgMgdl = correctionData?.targetBgMgdl,
             isfMgdl = correctionData?.isfMgdl,
             correctionDose = correctionData?.correctionDose,
-            historicalMatch = null,  // TODO: Implement historical matching
             activityAdjustmentNote = null  // TODO: Implement activity adjustment
         )
     }

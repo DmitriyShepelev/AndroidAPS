@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s Instellingen</string>
     <string name="nav_exit">Afsluiten</string>
     <string name="delta">Verschil</string>
-    <string name="save">Opslaan</string>
     <string name="wear">Wear</string>
     <string name="nav_about">Over</string>
     <string name="sensitivity_warning">Bij het gebruik van Autosense, vergeet niet alle opgenomen koolhydraten in te geven. Anders zullen BG wijzigingen door maaltijden foutief geïnterpreteerd worden !!</string>
-    <string name="invalid">Ongeldig</string>
     <string name="gradually_increase_notification_volume">Volume van notificaties en meldingen geleidelijk verhogen</string>
     <string name="localalertsettings_title">Lokaal gegenereerde waarschuwingen</string>
     <string name="enable_missed_bg_readings_alert">Alarm als er geen BG gegevens ontvangen zijn</string>

@@ -89,7 +89,6 @@
     <string name="menu_none">Brak</string>
     <string name="menu_default">Domyślnie</string>
     <string name="menu_menu">Menu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">Żądany cel tymczasowy</string>
     <string name="action_quick_wizard_confirmation">Szybki kreator</string>
     <string name="action_user_action_confirmation">Wymagane działanie użytkownika</string>
@@ -138,7 +137,6 @@
     <string name="color_name_gray">szary</string>
     <string name="color_name_bluegray">niebiesko-szary</string>
     <string name="color_name_white">biały</string>
-    <string name="color_name_black">czarny</string>
     <string name="color_name_multicolor">wielokolorowy</string>
     <string name="pref_simplify_ui">Uprość UI</string>
     <string name="pref_simplify_ui_sum">Pokaż tylko czas i glikemię</string>

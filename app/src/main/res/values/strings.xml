@@ -6,11 +6,9 @@
     <string name="nav_exit">Exit</string>
     <string name="delta">Delta</string>
     <string name="language" translatable="false">Language</string>
-    <string name="save">Save</string>
     <string name="wear">Wear</string>
     <string name="nav_about">About</string>
     <string name="sensitivity_warning">By turning on Autosense feature remember to enter all eated carbs. Otherwise carbs deviations will be identified wrong as sensitivity change !!</string>
-    <string name="invalid">INVALID</string>
     <string name="gradually_increase_notification_volume">Gradually increase the volume for alerts and notifications</string>
     <string name="localalertsettings_title">Local alerts</string>
     <string name="enable_missed_bg_readings_alert">Alert if no BG data is received</string>

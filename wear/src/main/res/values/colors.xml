@@ -4,28 +4,9 @@
     <color name="cardObjectiveText">#779ECB</color>
     <color name="titleHeader">#D9000000</color>
 
-    <!-- light colors -->
-    <color name="light_bigchart_time">@color/black</color>
-    <color name="light_bigchart_status">@color/black</color>
-    <color name="light_background">@color/white</color>
-    <color name="light_stripe_background">@color/black</color>
-    <color name="light_mTimestamp1">@color/black</color>
-    <color name="light_mTimestamp">@color/red_600</color>
-    <color name="light_highColor">@color/yellow_700</color>
-    <color name="light_lowColor">@color/red_600</color>
-    <color name="light_midColor">@color/black</color>
-    <color name="light_gridColor">@color/black</color>
-    <!-- dark colors -->
-    <color name="dark_mTime">@color/white</color>
     <color name="dark_statusView">@color/white</color>
-    <color name="dark_background">@color/black</color>
-    <color name="dark_mLinearLayout">@color/grey_50</color>
-    <color name="dark_Timestamp">@color/white</color>
-    <color name="dark_mTimestamp1_home">@color/black</color>
     <color name="dark_TimestampOld">@color/red_600</color>
-    <color name="dark_uploaderBattery">@color/black</color>
     <color name="dark_uploaderBatteryEmpty">@color/red_600</color>
-    <color name="dark_mStatus_home">@color/black</color>
     <color name="dark_tempTarget_Loop">#77dd77</color>
     <color name="dark_tempTarget">#f4d700</color>
     <color name="dark_warning">#ffff00</color>
@@ -39,8 +20,6 @@
     <!-- basal colors -->
     <color name="basal_light">@color/blue_300</color>
     <color name="basal_dark">@color/BLUE</color>
-    <color name="basal_light_lowres">@color/grey_300</color>
-    <color name="basal_dark_lowres">@color/grey_500</color>
 
     <!-- menu colors -->
     <color name="colorCalculatorButton">#67e86a</color>
@@ -169,15 +148,11 @@
     <!-- @ToDo   Replace all usage from grey to gray, because that's the official color name in https://material.io/deign/color/  -->
     <color name="grey_50">#FAFAFA</color>
     <color name="gray_100">#F5F5F5</color>
-    <color name="grey_300">#E0E0E0</color>
-    <color name="grey_500">#9E9E9E</color>
     <color name="gray_500">#9E9E9E
     </color> <!-- needed because rICTxWF01 generate color-names as grAy -->
     <color name="gray_700">#616161</color>
-    <color name="gray_800">#424242</color>
     <color name="gray_850">#313131</color>
     <color name="gray_900">#212121</color>
-    <color name="grey_steampunk">#333333</color>
 
     <!-- Blue Gray -->
     <color name="bluegray_100">#CFD8DC</color>

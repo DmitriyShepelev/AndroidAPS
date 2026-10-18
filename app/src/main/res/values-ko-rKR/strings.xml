@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s 설정</string>
     <string name="nav_exit">종료</string>
     <string name="delta">증분</string>
-    <string name="save">저장</string>
     <string name="wear">워치</string>
     <string name="nav_about">버전정보</string>
     <string name="sensitivity_warning">Autosense 기능을 켜면 모든 섭취된 탄수화물양을 입력하십시오. 그렇지 않으면 탄수화물 편차(deviations)가 민감도 변화로 잘못 인식될것입니다!!</string>
-    <string name="invalid">유효하지 않음</string>
     <string name="gradually_increase_notification_volume">알람과 알림의 소리를 점차적으로 증가시킴</string>
     <string name="localalertsettings_title">자체 경고 기능</string>
     <string name="enable_missed_bg_readings_alert">혈당 데이터 누락시 경고하기</string>

@@ -82,7 +82,6 @@
     <string name="menu_none">없음</string>
     <string name="menu_default">기본</string>
     <string name="menu_menu">메뉴</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">임시 목표 요청됨</string>
     <string name="action_quick_wizard_confirmation">Quick Wizard 요청됨</string>
     <string name="action_treatment_confirmation">처치 요청됨</string>
@@ -130,7 +129,6 @@
     <string name="color_name_gray">회색</string>
     <string name="color_name_bluegray">청회색</string>
     <string name="color_name_white">흰색</string>
-    <string name="color_name_black">검정</string>
     <string name="color_name_multicolor">다양한 색상</string>
     <string name="pref_simplify_ui">UI 단순화</string>
     <string name="pref_simplify_ui_sum">시간과 BG만 보여주기</string>

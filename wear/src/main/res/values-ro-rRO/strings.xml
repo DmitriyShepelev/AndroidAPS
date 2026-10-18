@@ -82,7 +82,6 @@
     <string name="menu_none">Nimic</string>
     <string name="menu_default">Implicit</string>
     <string name="menu_menu">Meniu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">Țintă temporară solicitată</string>
     <string name="action_quick_wizard_confirmation">Asistent rapid solicitat</string>
     <string name="action_treatment_confirmation">Tratament solicitat</string>
@@ -130,7 +129,6 @@
     <string name="color_name_gray">gri</string>
     <string name="color_name_bluegray">gri albastru</string>
     <string name="color_name_white">alb</string>
-    <string name="color_name_black">negru</string>
     <string name="color_name_multicolor">multicolor</string>
     <string name="pref_simplify_ui">Simplificare UI</string>
     <string name="pref_simplify_ui_sum">Arată doar timpul și glicemia</string>

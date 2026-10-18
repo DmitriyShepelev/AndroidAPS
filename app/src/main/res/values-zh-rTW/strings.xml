@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s 偏好設定</string>
     <string name="nav_exit">退出</string>
     <string name="delta">增量</string>
-    <string name="save">儲存</string>
     <string name="wear">WearOS手錶</string>
     <string name="nav_about">關於</string>
     <string name="sensitivity_warning">開啟自動感應功能時，請記得輸入所有用餐的碳水化合物。否則碳水化合物偏差將被錯誤識別為敏感性變化！</string>
-    <string name="invalid">無效</string>
     <string name="gradually_increase_notification_volume">逐漸增加警報和通知的音量</string>
     <string name="localalertsettings_title">本地警報</string>
     <string name="enable_missed_bg_readings_alert">如果沒有接收到血糖資料，則發出警報</string>

@@ -4,32 +4,22 @@ package app.aaps.plugins.sync.samsunghealth.models
  * Data class representing Samsung Health data to be uploaded to Nightscout
  */
 
-enum class SamsungHealthDataType(
-    val displayName: String,
-    val description: String,
-    val defaultEnabled: Boolean = false
-) {
-    BLOOD_GLUCOSE("Blood Glucose", "Blood glucose readings (mg/dL)", true),
-    HEART_RATE("Heart Rate", "Heart rate measurements (bpm)", true),
-    BLOOD_PRESSURE("Blood Pressure", "Blood pressure readings (mmHg)", true),
-    OXYGEN_SATURATION("Oxygen Saturation", "Blood oxygen levels (%)", true),
-    STEPS("Steps", "Daily step count", true),
-    SLEEP("Sleep", "Sleep duration and stages", true),
-    BODY_COMPOSITION("Body Composition", "Weight and body fat percentage", true),
-    EXERCISE("Exercise", "Exercise sessions with duration and type", false),
-    WATER_INTAKE("Water Intake", "Water consumption (ml)", false),
-    BODY_TEMPERATURE("Body Temperature", "Body temperature readings (°C)", false),
-    SKIN_TEMPERATURE("Skin Temperature", "Skin temperature readings (°C)", false),
-    FLOORS_CLIMBED("Floors Climbed", "Floors climbed count", false),
-    EXERCISE_LOCATION("Exercise Location", "GPS location data for exercises", false),
-    USER_PROFILE("User Profile", "User profile data (height, weight, gender, age)", false),
-    ENERGY_SCORE("Energy Score", "Energy score measurement", false);
-    
-    companion object {
-        fun getEnabledByDefault(): List<SamsungHealthDataType> {
-            return values().filter { it.defaultEnabled }
-        }
-    }
+enum class SamsungHealthDataType(val displayName: String) {
+    BLOOD_GLUCOSE("Blood Glucose"),
+    HEART_RATE("Heart Rate"),
+    BLOOD_PRESSURE("Blood Pressure"),
+    OXYGEN_SATURATION("Oxygen Saturation"),
+    STEPS("Steps"),
+    SLEEP("Sleep"),
+    BODY_COMPOSITION("Body Composition"),
+    EXERCISE("Exercise"),
+    WATER_INTAKE("Water Intake"),
+    BODY_TEMPERATURE("Body Temperature"),
+    SKIN_TEMPERATURE("Skin Temperature"),
+    FLOORS_CLIMBED("Floors Climbed"),
+    EXERCISE_LOCATION("Exercise Location"),
+    USER_PROFILE("User Profile"),
+    ENERGY_SCORE("Energy Score")
 }
 
 data class SamsungHealthData(
@@ -78,113 +68,6 @@ data class SamsungHealthDataPoint(
     val value: Double,
     val unit: String? = null,
     val extraData: Map<String, Any>? = null
-)
-
-// Specialized data classes for complex data types
-
-// Blood glucose measurement types
-enum class BloodGlucoseMeasurementType {
-    WHOLE_BLOOD, PLASMA, SERUM
-}
-
-// Blood glucose meal status
-enum class BloodGlucoseMealStatus {
-    FASTING, BEFORE_MEAL, AFTER_MEAL, GENERAL, UNKNOWN
-}
-
-// Blood glucose sample source type
-enum class BloodGlucoseSampleSourceType {
-    VENOUS, CAPILLARY
-}
-
-data class BloodGlucoseData(
-    val glucoseLevel: Double, // mmol/L
-    val measurementType: BloodGlucoseMeasurementType? = null,
-    val mealStatus: BloodGlucoseMealStatus? = null,
-    val mealTime: Long? = null, // Timestamp of associated meal
-    val insulinInjected: Double? = null, // Insulin amount before measurement
-    val medicationTaken: String? = null, // Medication taken before measurement
-    val sampleSourceType: BloodGlucoseSampleSourceType? = null,
-    val seriesData: List<BloodGlucoseSeriesData>? = null // CGM continuous readings
-)
-
-data class BloodGlucoseSeriesData(
-    val timestamp: Long,
-    val glucoseLevel: Double
-)
-
-data class BloodPressureData(
-    val systolic: Double,
-    val diastolic: Double,
-    val mean: Double,
-    val pulseRate: Double? = null,
-    val medicationTaken: String? = null
-)
-
-data class HeartRateData(
-    val heartRate: Double, // bpm
-    val minHeartRate: Double? = null, // Lowest heart rate
-    val maxHeartRate: Double? = null, // Highest heart rate
-    val seriesData: List<HeartRateSeriesData>? = null
-)
-
-data class HeartRateSeriesData(
-    val startTime: Long,
-    val endTime: Long,
-    val heartRate: Double,
-    val min: Double? = null,
-    val max: Double? = null
-)
-
-data class OxygenSaturationData(
-    val oxygenSaturation: Double, // Percentage
-    val minOxygenSaturation: Double? = null,
-    val maxOxygenSaturation: Double? = null,
-    val seriesData: List<OxygenSaturationSeriesData>? = null
-)
-
-data class OxygenSaturationSeriesData(
-    val startTime: Long,
-    val endTime: Long,
-    val oxygenSaturation: Double,
-    val min: Double? = null,
-    val max: Double? = null
-)
-
-data class SkinTemperatureData(
-    val skinTemperature: Double, // °C
-    val minSkinTemperature: Double? = null,
-    val maxSkinTemperature: Double? = null,
-    val seriesData: List<SkinTemperatureSeriesData>? = null
-)
-
-data class SkinTemperatureSeriesData(
-    val startTime: Long,
-    val endTime: Long,
-    val skinTemperature: Double,
-    val min: Double? = null,
-    val max: Double? = null
-)
-
-data class BodyCompositionData(
-    val weight: Double, // kg
-    val height: Double? = null, // cm
-    val bodyFat: Double? = null, // Body fat percentage
-    val bodyFatMass: Double? = null, // Body fat mass in kg
-    val fatFree: Double? = null, // Fat-free mass percentage
-    val fatFreeMass: Double? = null, // Fat-free mass in kg
-    val muscleMass: Double? = null, // Muscle mass percentage
-    val skeletalMuscle: Double? = null, // Skeletal muscle percentage
-    val skeletalMuscleMass: Double? = null, // Skeletal muscle mass in kg
-    val totalBodyWater: Double? = null, // Total body water in liters
-    val bmi: Double? = null, // Body Mass Index
-    val basalMetabolicRate: Double? = null // BMR in kcal/day
-)
-
-data class ExerciseData(
-    val exerciseType: String,
-    val customTitle: String? = null,
-    val sessions: List<ExerciseSessionData> = emptyList()
 )
 
 data class ExerciseSessionData(
@@ -269,15 +152,6 @@ data class ExerciseLogData(
     val count: Int? = null
 )
 
-data class SleepData(
-    val duration: Long, // Total sleep duration in milliseconds
-    val sleepScore: Double? = null, // Sleep quality score
-    val sessions: List<SleepSessionData> = emptyList(),
-    // Associated data during sleep
-    val bloodOxygenData: List<OxygenSaturationSeriesData>? = null,
-    val skinTemperatureData: List<SkinTemperatureSeriesData>? = null
-)
-
 data class SleepSessionData(
     val startTime: Long,
     val endTime: Long,
@@ -289,12 +163,4 @@ data class SleepStageData(
     val stageType: String,
     val startTime: Long,
     val endTime: Long
-)
-
-data class UserProfileData(
-    val dateOfBirth: String,
-    val height: Double,
-    val weight: Double,
-    val gender: String,
-    val nickname: String
 )

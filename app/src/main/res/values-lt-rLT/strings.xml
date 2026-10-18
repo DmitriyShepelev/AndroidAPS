@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s nustatymai</string>
     <string name="nav_exit">Išeiti</string>
     <string name="delta">Pokytis</string>
-    <string name="save">Išsaugoti</string>
     <string name="wear">Išmanieji laikrodžiai</string>
     <string name="nav_about">Apie</string>
     <string name="sensitivity_warning">Įjungę Autosens funkciją nepamirškite įvedinėti visus valgomus angliavandenius. To nedarant, angliavandenių sukeliami glikemijos svyravimai bus klaidingai identifikuojami kaip jautrumo pasikeitimai!</string>
-    <string name="invalid">KLAIDA</string>
     <string name="gradually_increase_notification_volume">Palaipsniui didinkite įspėjimų ir pranešimų garso lygį</string>
     <string name="localalertsettings_title">Lokalūs perspėjimai</string>
     <string name="enable_missed_bg_readings_alert">Perspėjimas apie negautus glikemijos duomenis</string>

@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">Настройки %1$s</string>
     <string name="nav_exit">Выход</string>
     <string name="delta">изменение</string>
-    <string name="save">Сохранить</string>
     <string name="wear">Смарт-часы Wear</string>
     <string name="nav_about">о приложении</string>
     <string name="sensitivity_warning">Активируя Autosense не забывайте вводить все съеденные углеводы. Иначе отклонения в углеводах будут неверно определены как изменение чувствительности !!</string>
-    <string name="invalid">НЕВЕРНО</string>
     <string name="gradually_increase_notification_volume">Постепенно увеличивать громкость оповещений и уведомлений</string>
     <string name="localalertsettings_title">Локальные оповещения</string>
     <string name="enable_missed_bg_readings_alert">Оповещать при отсутствии данных СК</string>

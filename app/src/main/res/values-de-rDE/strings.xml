@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s-Einstellungen</string>
     <string name="nav_exit">Schließen</string>
     <string name="delta">Delta</string>
-    <string name="save">Speichern</string>
     <string name="wear">Wear</string>
     <string name="nav_about">Über</string>
     <string name="sensitivity_warning">Stelle bei aktivierter Autosens-Funktion sicher, dass du alle eingenommenen Kohlenhydrate eingibst. Ansonsten können die Kohlenhydrat-Abweichungen zu falschen Sensitivitätswerten führen!</string>
-    <string name="invalid">Ungültig</string>
     <string name="gradually_increase_notification_volume">Lautstärke für Alarme und Benachrichtigungen schrittweise erhöhen</string>
     <string name="localalertsettings_title">Lokale Alarme</string>
     <string name="enable_missed_bg_readings_alert">Alarm, wenn keine Glukose-Daten empfangen werden</string>

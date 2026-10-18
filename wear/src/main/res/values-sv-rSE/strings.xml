@@ -73,7 +73,6 @@
     <string name="menu_none">Ingen</string>
     <string name="menu_default">Standardinställning</string>
     <string name="menu_menu">Meny</string>
-    <string name="quick_wizard_short">Snabb</string>
     <string name="action_tempt_confirmation">Temp-mål begärt</string>
     <string name="action_quick_wizard_confirmation">Snabbsteg begärd</string>
     <string name="action_treatment_confirmation">Behandling begärd</string>
@@ -121,7 +120,6 @@
     <string name="color_name_gray">grå</string>
     <string name="color_name_bluegray">blågrå</string>
     <string name="color_name_white">vit</string>
-    <string name="color_name_black">svart</string>
     <string name="color_name_multicolor">flerfärgad</string>
     <string name="pref_simplify_ui">Förenkla gränssnittet</string>
     <string name="pref_simplify_ui_sum">Visa bara tid och BG</string>

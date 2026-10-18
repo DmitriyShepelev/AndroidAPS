@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">Nastavení pluginu %1$s</string>
     <string name="nav_exit">Konec</string>
     <string name="delta">Rozdíl</string>
-    <string name="save">Uložit</string>
     <string name="wear">Wear</string>
     <string name="nav_about">O aplikaci</string>
     <string name="sensitivity_warning">Při zapnuté detekci sensitivity nezapomeňte vkládat všechny sacharidy. Jinak budou odchylky mylně vyhodnocovány jako změna sensitivity !!</string>
-    <string name="invalid">NEPLATNÝ</string>
     <string name="gradually_increase_notification_volume">Postupně zvyšovat hlasitost výstrah a oznámení</string>
     <string name="localalertsettings_title">Místní výstrahy</string>
     <string name="enable_missed_bg_readings_alert">Výstraha při nedostupných glykémiích</string>

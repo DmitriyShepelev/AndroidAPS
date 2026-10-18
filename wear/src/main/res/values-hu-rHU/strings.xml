@@ -70,7 +70,6 @@
     <string name="color_name_gray">szürke</string>
     <string name="color_name_bluegray">kékesszürke</string>
     <string name="color_name_white">fehér</string>
-    <string name="color_name_black">fekete</string>
     <string name="color_name_multicolor">sokszínű</string>
     <string name="pref_vibrate_hourly">Rezgés óránként</string>
     <string name="pref_show_weeknumber">Hét számának megjelenítése</string>

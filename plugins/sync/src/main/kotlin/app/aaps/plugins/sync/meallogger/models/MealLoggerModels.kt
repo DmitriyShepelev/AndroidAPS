@@ -137,7 +137,6 @@ data class InsulinDoseResult(
     val targetBgMgdl: Double? = null,       // Target blood glucose in mg/dL
     val isfMgdl: Double? = null,            // Insulin Sensitivity Factor in mg/dL per unit
     val correctionDose: Double? = null,     // Correction dose (can be negative if below target)
-    val historicalMatch: HistoricalMealMatch? = null,
     val activityAdjustmentNote: String? = null
 ) {
     /**
@@ -167,17 +166,6 @@ data class InsulinDoseResult(
      */
     fun hasCorrectionData(): Boolean = currentBgMgdl != null && targetBgMgdl != null && isfMgdl != null
 }
-
-/**
- * Historical meal match for dosing reference
- */
-data class HistoricalMealMatch(
-    val matchedMealName: String,
-    val matchedDate: Long,
-    val insulinDose: Double,
-    val matchScore: Double,  // 0.0 to 1.0
-    val activitySimilarity: Double  // 0.0 to 1.0
-)
 
 /**
  * Food search result with pagination

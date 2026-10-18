@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s Preferências</string>
     <string name="nav_exit">Sair</string>
     <string name="delta">Delta</string>
-    <string name="save">Salvar</string>
     <string name="wear">Wear</string>
     <string name="nav_about">Sobre</string>
     <string name="sensitivity_warning">Ao ativar a função Autosense lembre-se de introduzir todos os carboidratos (carbs) que comeu. Caso contra contrário os desvios de carbs serão erroneamente identificados como uma variação da sensibilidade!!</string>
-    <string name="invalid">INVÁLIDO</string>
     <string name="gradually_increase_notification_volume">Aumentar o volume de alerta e notificações gradualmente</string>
     <string name="localalertsettings_title">Alertas local</string>
     <string name="enable_missed_bg_readings_alert">Alerta caso nenhuma glicemia seja recebida</string>

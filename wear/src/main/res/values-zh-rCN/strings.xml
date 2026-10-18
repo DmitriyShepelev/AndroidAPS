@@ -68,7 +68,6 @@
     <string name="menu_none">无</string>
     <string name="menu_default">默认 </string>
     <string name="menu_menu">菜单</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">临时目标请求</string>
     <string name="action_quick_wizard_confirmation">快速向导请求</string>
     <string name="action_treatment_confirmation">治疗请求</string>
@@ -116,7 +115,6 @@
     <string name="color_name_gray">灰色</string>
     <string name="color_name_bluegray">蓝灰色</string>
     <string name="color_name_white">白色</string>
-    <string name="color_name_black">黑色</string>
     <string name="color_name_multicolor">彩色</string>
     <string name="pref_simplify_ui">简化界面</string>
     <string name="pref_simplify_ui_sum">仅显示时间和血糖</string>

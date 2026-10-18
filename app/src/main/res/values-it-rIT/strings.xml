@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s Preferenze</string>
     <string name="nav_exit">Esci</string>
     <string name="delta">Delta</string>
-    <string name="save">Salva</string>
     <string name="wear">Smartwatch</string>
     <string name="nav_about">Informazioni su</string>
     <string name="sensitivity_warning">Attivando la funzione Autosense, ricorda di inserire tutti i carboidrati assunti. Altrimenti le deviazioni di glicemia dovute ai carboidrati saranno identificate erroneamente come variazione di sensibilità !!</string>
-    <string name="invalid">NON VALIDO</string>
     <string name="gradually_increase_notification_volume">Aumenta gradualmente il volume per avvisi e notifiche</string>
     <string name="localalertsettings_title">Avvisi locali</string>
     <string name="enable_missed_bg_readings_alert">Avviso se non si ricevono dati BG</string>

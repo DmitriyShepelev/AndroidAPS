@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">העדפות %1$s</string>
     <string name="nav_exit">יציאה</string>
     <string name="delta">דלתא</string>
-    <string name="save">שמירה</string>
     <string name="wear">Wear</string>
     <string name="nav_about">אודות</string>
     <string name="sensitivity_warning">בהפעלת פונקציית ה-Autosens יש לזכור שחייבים להזין למערכת את כל הפחמימות שנאכלו. אחרת פחמימות לא יזוהו נכון כשינוי ברגישות!</string>
-    <string name="invalid">לא חוקי</string>
     <string name="gradually_increase_notification_volume">הגבר את עוצמת הקול בהדרגה להתראות ולהודעות</string>
     <string name="localalertsettings_title">התראות מקומיות</string>
     <string name="enable_missed_bg_readings_alert">התראה אם לא התקבלו נתוני סוכר בדם</string>

@@ -89,7 +89,6 @@
     <string name="menu_none">Nic</string>
     <string name="menu_default">Výchozí</string>
     <string name="menu_menu">Menu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_duration_minutes">Trvání\n[minuty]</string>
     <string name="action_tempt_confirmation">Požadován dočasný cíl</string>
     <string name="action_quick_wizard_confirmation">Požadován rychlý bolus</string>
@@ -148,7 +147,6 @@
     <string name="color_name_gray">šedá</string>
     <string name="color_name_bluegray">modrošedá</string>
     <string name="color_name_white">bílá</string>
-    <string name="color_name_black">černá</string>
     <string name="color_name_multicolor">multicolor</string>
     <string name="pref_simplify_ui">Zjednodušené rozhraní</string>
     <string name="pref_simplify_ui_sum">Zobrazit pouze čas a glykémii</string>
@@ -228,7 +226,6 @@
     <string name="complication_iob_icon">Ikona IOB</string>
     <string name="complication_iob_detailed">Detailní IOB</string>
     <string name="complication_uploader_phone_battery">Baterie telefonu/uploaderu</string>
-    <string name="status_loop_state">Stav smyčky</string>
     <string name="label_loop_state_title">AAPS (Stav smyčky)</string>
     <string name="action_loop_state_selected">Požadován stav smyčky</string>
 </resources>

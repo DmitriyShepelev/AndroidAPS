@@ -99,7 +99,6 @@
     <string name="color_name_gray">gris</string>
     <string name="color_name_bluegray">blau grisós</string>
     <string name="color_name_white">blanc</string>
-    <string name="color_name_black">negre</string>
     <string name="color_name_multicolor">multicolor</string>
     <string name="pref_simplify_ui">Simplificar la interfície</string>
     <string name="pref_simplify_ui_sum">Mostrar només l\'hora i la glucosa</string>

@@ -101,7 +101,6 @@
     <string name="menu_none">None</string>
     <string name="menu_default">Default</string>
     <string name="menu_menu">Menu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_duration_minutes">Duration\n[minutes]</string>
     <string name="action_tempt_confirmation">Temp Target Requested</string>
     <string name="action_quick_wizard_confirmation">Quick Wizard Requested</string>
@@ -160,7 +159,6 @@
     <string name="color_name_gray">gray</string>
     <string name="color_name_bluegray">blue gray</string>
     <string name="color_name_white">white</string>
-    <string name="color_name_black">black</string>
     <string name="color_name_multicolor">multicolor</string>
     <string name="pref_simplify_ui">Simplify UI</string>
     <string name="pref_simplify_ui_sum">Only show time and BG</string>
@@ -195,7 +193,6 @@
     <string name="wear_control_not_enabled">Wear controls disabled</string>
     <string name="wear_control_no_data">No data available</string>
     <string name="key_preference_id" translatable="false">preference_id</string>
-    <string name="key_quickwizard" translatable="false">QuickWizard</string>
     <string name="key_units_mgdl" translatable="false">units_mgdl</string>
     <string name="key_bolus_wizard_percentage" translatable="false">boluswizard_percentage</string>
     <string name="key_treatments_safety_max_carbs" translatable="false">treatmentssafety_maxcarbs</string>
@@ -297,7 +294,6 @@
     <string name="complication_iob_icon">IoB Icon</string>
     <string name="complication_iob_detailed">IoB Detailed</string>
     <string name="complication_uploader_phone_battery">Uploader/Phone Battery</string>
-    <string name="status_loop_state">Loop state</string>
     <string name="key_loop_states_data" translatable="false">loop_states</string>
     <string name="label_loop_state_title">AAPS(Loop state)</string>
     <string name="action_loop_state_selected">Loop state requested</string>

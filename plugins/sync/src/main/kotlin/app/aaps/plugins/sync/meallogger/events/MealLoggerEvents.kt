@@ -36,14 +36,6 @@ class EventBarcodeScanFailed(
 ) : Event()
 
 /**
- * Event for logging updates in the meal logger
- */
-class EventMealLoggerNewLog(
-    val action: String,
-    val log: String
-) : Event()
-
-/**
  * Event when meal is successfully uploaded to Nightscout
  */
 class EventMealUploadedToNightscout(
@@ -97,13 +89,6 @@ class EventFavoritesChanged : Event()
  */
 class EventRecentMealsUpdated(
     val recentMeals: List<MealEntry>
-) : Event()
-
-/**
- * Event to request editing an existing meal
- */
-class EventEditMeal(
-    val mealEntry: MealEntry
 ) : Event()
 
 /**

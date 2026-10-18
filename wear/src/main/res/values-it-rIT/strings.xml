@@ -89,7 +89,6 @@
     <string name="menu_none">Nessuno</string>
     <string name="menu_default">Default</string>
     <string name="menu_menu">Menu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_duration_minutes">Durata\n[minutes]</string>
     <string name="action_tempt_confirmation">Target temporaneo richiesto</string>
     <string name="action_quick_wizard_confirmation">Calcolatore rapido richiesto</string>
@@ -148,7 +147,6 @@
     <string name="color_name_gray">grigio</string>
     <string name="color_name_bluegray">grigio-azzurro</string>
     <string name="color_name_white">bianco</string>
-    <string name="color_name_black">nero</string>
     <string name="color_name_multicolor">multicolore</string>
     <string name="pref_simplify_ui">Semplifica UI</string>
     <string name="pref_simplify_ui_sum">Mostra solo tempo e BG</string>
@@ -228,7 +226,6 @@
     <string name="complication_iob_icon">Icona IoB</string>
     <string name="complication_iob_detailed">IoB Dettagliato</string>
     <string name="complication_uploader_phone_battery">Caricamento/Batteria Telefono</string>
-    <string name="status_loop_state">Stato loop</string>
     <string name="label_loop_state_title">AAPS (stato Loop)</string>
     <string name="action_loop_state_selected">Stato del loop richiesto</string>
 </resources>

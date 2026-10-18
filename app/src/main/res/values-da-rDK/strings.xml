@@ -3,11 +3,9 @@
     <string name="nav_preferences_plugin">%1$s indstillinger</string>
     <string name="nav_exit">Afslut</string>
     <string name="delta">Delta</string>
-    <string name="save">Gem</string>
     <string name="wear">Ur</string>
     <string name="nav_about">Om</string>
     <string name="sensitivity_warning">Ved at slå funktionen Autosense til husk at indtaste alle spiste kulhydrater. Ellers vil kulhydrat afvigelser blive identificeret forkert som følsomheds ændring !!</string>
-    <string name="invalid">UGYLDIG</string>
     <string name="gradually_increase_notification_volume">Gradvis øg lydstyrken for advarsler og meddelelser</string>
     <string name="localalertsettings_title">Lokale advarsler</string>
     <string name="enable_missed_bg_readings_alert">Alarmér, hvis der ikke modtages BS-data</string>

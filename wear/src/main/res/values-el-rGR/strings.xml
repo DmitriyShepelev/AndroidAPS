@@ -79,7 +79,6 @@
     <string name="menu_none">Καμία</string>
     <string name="menu_default">Προεπιλογή</string>
     <string name="menu_menu">Μενού</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">Ζητήθηκε Προσωρινός Στόχος</string>
     <string name="action_quick_wizard_confirmation">Ζητήθηκε Γρήγορος Οδηγός</string>
     <string name="action_treatment_confirmation">Ζητήθηκε Θεραπεία</string>
@@ -127,7 +126,6 @@
     <string name="color_name_gray">γκρι</string>
     <string name="color_name_bluegray">μπλε-γκρι</string>
     <string name="color_name_white">λευκό</string>
-    <string name="color_name_black">μαύρο</string>
     <string name="color_name_multicolor">πολύχρονο</string>
     <string name="pref_simplify_ui">Απλοποίηση UI</string>
     <string name="pref_simplify_ui_sum">Εμφάνιση μόνο ώρας και BG</string>

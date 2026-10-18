@@ -89,7 +89,6 @@
     <string name="menu_none">Nėra</string>
     <string name="menu_default">Numatytasis</string>
     <string name="menu_menu">Meniu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">Laikino tikslo užklausa</string>
     <string name="action_quick_wizard_confirmation">Greitojo vedlio užklausa</string>
     <string name="action_user_action_confirmation">Reikalingas vartotojo veiksmas</string>
@@ -138,7 +137,6 @@
     <string name="color_name_gray">pilka</string>
     <string name="color_name_bluegray">mėlynai pilka</string>
     <string name="color_name_white">balta</string>
-    <string name="color_name_black">juoda</string>
     <string name="color_name_multicolor">daug spalvų</string>
     <string name="pref_simplify_ui">Supaprastinta sąsaja</string>
     <string name="pref_simplify_ui_sum">Rodyti tik laiką ir KG</string>

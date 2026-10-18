@@ -418,18 +418,9 @@
     <string name="meal_logger_edit_meal">SAVE</string>
     <string name="meal_logger_clear">Clear</string>
     <string name="meal_logger_no_food_selected">No food selected</string>
-    <string name="meal_logger_components">Components</string>
-    <string name="meal_logger_total_nutrition">Total Nutrition</string>
-    <string name="meal_logger_builder_instructions">Swipe to remove items, drag to reorder</string>
-    <string name="meal_logger_search_or_scan">Search or Scan More</string>
-    <string name="meal_logger_add_current_to_meal">Add Current Selection</string>
-    <string name="meal_logger_save_template">Save Template</string>
     <string name="meal_logger_log_now">Log Now</string>
-    <string name="meal_logger_add_components_first">Add food items first</string>
     <string name="meal_logger_template_saved">Meal template saved</string>
-    <string name="meal_logger_add_from_main">Select a food item from search/scan first</string>
     <string name="meal_logger_no_components">No components added</string>
-    <string name="meal_logger_total_nutrition_format">%1$.0f cal | %2$.1fg carbs (%3$.1fg net) | %4$.1fg protein | %5$.1fg fat</string>
     <string name="meal_logger_drag_to_reorder">Drag to reorder</string>
     
     <!-- Logging -->

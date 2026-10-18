@@ -78,7 +78,6 @@
     <string name="menu_none">Nenhum</string>
     <string name="menu_default">Padrão</string>
     <string name="menu_menu">Menu</string>
-    <string name="quick_wizard_short">XL</string>
     <string name="action_tempt_confirmation">Alvo Temporário solicitado</string>
     <string name="action_quick_wizard_confirmation">Pedido de Assistente Rápido</string>
     <string name="action_treatment_confirmation">Pedido de Tratamento</string>
@@ -126,7 +125,6 @@
     <string name="color_name_gray">cinzento</string>
     <string name="color_name_bluegray">cinza azul</string>
     <string name="color_name_white">branco</string>
-    <string name="color_name_black">preto</string>
     <string name="color_name_multicolor">multicolor</string>
     <string name="pref_simplify_ui">Simplificar a Interface</string>
     <string name="pref_simplify_ui_sum">Mostrar apenas tempo e glicemia</string>
