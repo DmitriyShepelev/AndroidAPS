@@ -32,7 +32,7 @@
         <service
             android:name=".watchfaces.CircleWatchface"
             android:allowEmbedded="true"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/label_watchface_circle"
             android:permission="android.permission.BIND_WALLPAPER">
             <meta-data
@@ -54,7 +54,7 @@
         <service
             android:name=".watchfaces.DigitalStyleWatchface"
             android:allowEmbedded="true"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/label_watchface_digital_style"
             android:permission="android.permission.BIND_WALLPAPER">
             <meta-data
@@ -79,7 +79,7 @@
         <service
             android:name=".watchfaces.CustomWatchface"
             android:allowEmbedded="true"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/label_watchface_custom"
             android:permission="android.permission.BIND_WALLPAPER">
             <meta-data

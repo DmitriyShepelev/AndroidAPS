@@ -20,6 +20,8 @@ fun DS.toJson(dateUtil: DateUtil): JSONObject =
             if (uploaderBattery != 0) it.put("uploaderBattery", uploaderBattery)
             if (isCharging != null) it.put("isCharging", isCharging)
             configuration?.let { configuration -> it.put("configuration", JSONObject(configuration)) }
+            samsungHealth?.let { samsungHealth -> it.put("samsungHealth", JSONObject(samsungHealth)) }
+            nutrition?.let { nutrition -> it.put("nutrition", JSONObject(nutrition)) }
         }
 
 /*

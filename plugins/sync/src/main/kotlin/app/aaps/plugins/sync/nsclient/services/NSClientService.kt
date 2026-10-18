@@ -58,10 +58,13 @@ import io.socket.client.IO
 import io.socket.client.Socket
 import io.socket.emitter.Emitter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -100,11 +103,12 @@ class NSClientService : DaggerService() {
 
     private val disposable = CompositeDisposable()
     private var scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val resendMutex = Mutex()
 
     private var wakeLock: PowerManager.WakeLock? = null
     private val binder: IBinder = LocalBinder()
     private val handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
-    private var socket: Socket? = null
+    @Volatile private var socket: Socket? = null
     private var dataCounter = 0
     private var connectCounter = 0
     private var nsEnabled = false
@@ -114,9 +118,10 @@ class NSClientService : DaggerService() {
     internal var lastAckTime: Long = 0
     private var nsApiHashCode = ""
     private val reconnections = ArrayList<Long>()
+    private val pendingAddAcks = Collections.synchronizedSet(mutableSetOf<CompletableDeferred<Boolean>>())
 
-    var isConnected = false
-    var hasWriteAuth = false
+    @Volatile var isConnected = false
+    @Volatile var hasWriteAuth = false
     var nsURL = ""
     var latestDateInReceivedData: Long = 0
 
@@ -207,6 +212,7 @@ class NSClientService : DaggerService() {
     }
 
     override fun onDestroy() {
+        failPendingAddAcks()
         super.onDestroy()
         disposable.clear()
         if (wakeLock?.isHeld == true) wakeLock?.release()
@@ -327,10 +333,12 @@ class NSClientService : DaggerService() {
 
     private val onDisconnect = Emitter.Listener { args ->
         aapsLogger.debug(LTag.NSCLIENT, "disconnect reason: {}", *args)
+        failPendingAddAcks()
         rxBus.send(EventNSClientNewLog("● NSCLIENT", "disconnect event"))
     }
 
     @Synchronized fun destroy() {
+        failPendingAddAcks()
         socket?.off(Socket.EVENT_CONNECT)
         socket?.off(Socket.EVENT_DISCONNECT)
         socket?.off("dataUpdate")
@@ -599,16 +607,43 @@ class NSClientService : DaggerService() {
         }
     }
 
-    fun dbAdd(collection: String, data: JSONObject, originalObject: Any, progress: String) {
+    private fun failPendingAddAcks() {
+        synchronized(pendingAddAcks) {
+            pendingAddAcks.forEach { it.complete(false) }
+        }
+    }
+
+    suspend fun dbAddAwaitAck(collection: String, data: JSONObject, originalObject: Any, progress: String): Boolean {
+        val activeSocket = socket ?: return false
+        if (!isConnected || !hasWriteAuth || !activeSocket.connected()) return false
+        val result = CompletableDeferred<Boolean>()
+        pendingAddAcks.add(result)
         try {
-            if (!isConnected || !hasWriteAuth) return
+            if (socket !== activeSocket || !activeSocket.connected() ||
+                !dbAdd(collection, data, originalObject, progress) { result.complete(it) }
+            ) return false
+            return withTimeoutOrNull(60_000L) { result.await() } ?: false
+        } finally {
+            pendingAddAcks.remove(result)
+        }
+    }
+
+    fun dbAdd(collection: String, data: JSONObject, originalObject: Any, progress: String, onResult: ((Boolean) -> Unit)? = null): Boolean {
+        try {
+            if (!isConnected || !hasWriteAuth) return false
+            val activeSocket = socket ?: return false
             val message = JSONObject()
             message.put("collection", collection)
             message.put("data", data)
-            socket?.emit("dbAdd", message, NSAddAck(aapsLogger, rxBus, this, dateUtil, dataWorkerStorage, originalObject))
+            activeSocket.emit("dbAdd", message, NSAddAck(aapsLogger, rxBus, this, dateUtil, dataWorkerStorage, originalObject, onResult))
             rxBus.send(EventNSClientNewLog("► ADD $collection", "Sent " + originalObject.javaClass.simpleName + " " + data + " " + progress))
+            return true
         } catch (e: JSONException) {
             aapsLogger.error("Unhandled exception", e)
+            return false
+        } catch (e: RuntimeException) {
+            aapsLogger.error("Unable to send dbAdd", e)
+            return false
         }
     }
 
@@ -618,19 +653,16 @@ class NSClientService : DaggerService() {
         rxBus.send(EventNSClientNewLog("► ALARMACK ", alarmAck.level.toString() + " " + alarmAck.group + " " + alarmAck.silenceTime))
     }
 
-    @Synchronized
-    fun resend(reason: String) = runBlocking {
-        if (!isConnected || !hasWriteAuth) return@runBlocking
-        scope.async {
-            if (socket?.connected() != true) return@async
-            // if (lastAckTime > System.currentTimeMillis() - 10 * 1000L) {
-            //     aapsLogger.debug(LTag.NSCLIENT, "Skipping resend by lastAckTime: " + (System.currentTimeMillis() - lastAckTime) / 1000L + " sec")
-            //     return@async
-            // }
-            rxBus.send(EventNSClientNewLog("● QUEUE", "Resend started: $reason"))
-            dataSyncSelectorV1.doUpload()
-            rxBus.send(EventNSClientNewLog("● QUEUE", "Resend ended: $reason"))
-        }.join()
+    fun resend(reason: String) {
+        // dataUpdate is delivered on the socket event thread; waiting there prevents dbAdd acks from arriving.
+        scope.launch {
+            resendMutex.withLock {
+                if (!isConnected || !hasWriteAuth || socket?.connected() != true) return@withLock
+                rxBus.send(EventNSClientNewLog("● QUEUE", "Resend started: $reason"))
+                dataSyncSelectorV1.doUpload()
+                rxBus.send(EventNSClientNewLog("● QUEUE", "Resend ended: $reason"))
+            }
+        }
     }
 
     fun restart() {

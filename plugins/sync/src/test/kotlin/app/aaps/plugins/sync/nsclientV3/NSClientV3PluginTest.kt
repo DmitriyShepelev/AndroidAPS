@@ -151,6 +151,70 @@ internal class NSClientV3PluginTest : TestBaseWithProfile() {
     }
 
     @Test
+    fun nsAddDeviceStatusNotFoundFails() = runTest {
+        val dataPair = DataSyncSelector.PairDeviceStatus(
+            DS(timestamp = 10000, uploaderBattery = 0, isCharging = null),
+            10000
+        )
+        Mockito.`when`(nsAndroidClient.createDeviceStatus(anyObject())).thenReturn(CreateUpdateResponse(404, null))
+
+        assertThat(sut.nsAdd("devicestatus", dataPair, "not found")).isFalse()
+        assertThat(storeDataForDb.nsIdDeviceStatuses).isEmpty()
+    }
+
+    @Test
+    fun rejectedProfileEntryFoodAndTreatmentWritesFail() = runTest {
+        val profile = DataSyncSelector.PairProfileStore(getValidProfileStore().data, 1000)
+        Mockito.`when`(nsAndroidClient.createProfileStore(anyObject())).thenReturn(CreateUpdateResponse(404, null))
+        assertThat(sut.nsAdd("profile", profile, "not found")).isFalse()
+
+        val glucose = GV(
+            timestamp = 10000,
+            isValid = true,
+            raw = 101.0,
+            value = 99.0,
+            trendArrow = TrendArrow.DOUBLE_UP,
+            noise = 1.0,
+            sourceSensor = SourceSensor.DEXCOM_G4_WIXEL
+        )
+        val entry = DataSyncSelector.PairGlucoseValue(glucose, 1000)
+        Mockito.`when`(nsAndroidClient.createSgv(anyObject())).thenReturn(CreateUpdateResponse(400, null))
+        Mockito.`when`(nsAndroidClient.updateSvg(anyObject())).thenReturn(CreateUpdateResponse(404, null))
+        assertThat(sut.nsAdd("entries", entry, "invalid")).isFalse()
+        assertThat(sut.nsUpdate("entries", entry, "not found")).isFalse()
+
+        val food = FD(
+            isValid = true,
+            name = "name",
+            category = "category",
+            subCategory = "subcategory",
+            portion = 2.0,
+            carbs = 20,
+            fat = 21,
+            protein = 22,
+            energy = 23,
+            unit = "g",
+            gi = 25
+        )
+        Mockito.`when`(nsAndroidClient.createFood(anyObject())).thenReturn(CreateUpdateResponse(404, null))
+        assertThat(sut.nsAdd("food", DataSyncSelector.PairFood(food, 1000), "not found")).isFalse()
+
+        val therapyEvent = TE(
+            timestamp = 10000,
+            isValid = true,
+            type = TE.Type.ANNOUNCEMENT,
+            note = "test",
+            enteredBy = "app",
+            glucose = 101.0,
+            glucoseType = TE.MeterType.FINGER,
+            glucoseUnit = GlucoseUnit.MGDL,
+            duration = 3600000
+        )
+        Mockito.`when`(nsAndroidClient.createTreatment(anyObject())).thenReturn(CreateUpdateResponse(404, null))
+        assertThat(sut.nsAdd("treatments", DataSyncSelector.PairTherapyEvent(therapyEvent, 1000), "not found")).isFalse()
+    }
+
+    @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun nsAddEntries() = runTest {
         val glucoseValue = GV(

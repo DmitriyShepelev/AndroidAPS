@@ -30,7 +30,6 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
-import java.util.stream.Collectors
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.ceil
@@ -423,16 +422,11 @@ class DateUtilImpl @Inject constructor(private val context: Context) : DateUtil 
         return df.format(hour.toLong()) + ":" + df.format(minutes.toLong())
     }
 
-    override fun timeZoneByOffset(offsetInMilliseconds: Long): TimeZone =
-        TimeZone.getTimeZone(
-            if (offsetInMilliseconds == 0L) ZoneId.of("UTC")
-            else ZoneId.getAvailableZoneIds()
-                .stream()
-                .map(ZoneId::of)
-                .filter { z -> z.rules.getOffset(Instant.now()).totalSeconds == ZoneOffset.ofHours((offsetInMilliseconds / 1000 / 3600).toInt()).totalSeconds }
-                .collect(Collectors.toList())
-                .firstOrNull() ?: ZoneId.of("UTC")
-        )
+    override fun timeZoneByOffset(offsetInMilliseconds: Long): TimeZone {
+        if (offsetInMilliseconds == 0L) return TimeZone.getTimeZone("UTC")
+        require(offsetInMilliseconds % 1000L == 0L) { "Time zone offset must be in whole seconds" }
+        return TimeZone.getTimeZone(ZoneOffset.ofTotalSeconds(Math.toIntExact(offsetInMilliseconds / 1000L)))
+    }
 
     override fun timeStampToUtcDateMillis(timestamp: Long): Long {
         val current = Calendar.getInstance().apply { timeInMillis = timestamp }

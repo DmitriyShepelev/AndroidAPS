@@ -3,6 +3,7 @@ package app.aaps.plugins.aps.loop
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Handler
 import androidx.preference.PreferenceManager
 import app.aaps.core.data.aps.ApsMode
 import app.aaps.core.data.model.TB
@@ -14,6 +15,8 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.UserEntryLogger
 import app.aaps.core.interfaces.nsclient.ProcessedDeviceStatusData
 import app.aaps.core.interfaces.plugin.PluginDescription
+import app.aaps.core.interfaces.pump.PumpEnactResult
+import app.aaps.core.interfaces.queue.Callback
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
 import app.aaps.core.interfaces.ui.UiInteraction
@@ -28,10 +31,14 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentCaptor
 import org.mockito.Mock
 import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 
@@ -134,6 +141,65 @@ class LoopPluginTest : TestBaseWithProfile() {
         loopPlugin.handleApsModeChange("test-without-tbr")
 
         verify(commandQueue, never()).cancelTempBasal(anyBoolean(), any())
+    }
+
+    @Test
+    fun failedModeChangeCancellationDoesNotInvokeLoop() {
+        val activeTbr = TB(
+            timestamp = 0L,
+            duration = T.mins(30).msecs(),
+            rate = 0.0,
+            isAbsolute = true,
+            type = TB.Type.NORMAL
+        )
+        `when`(processedTbrEbData.getTempBasalIncludingConvertedExtended(anyLong())).thenReturn(activeTbr)
+        `when`(preferences.get(StringKey.LoopApsMode)).thenReturn(ApsMode.OPEN.name)
+        LoopPlugin::class.java.getDeclaredField("lastConfirmedApsMode").apply { isAccessible = true }.set(loopPlugin, ApsMode.CLOSED.name)
+        val handler = mock(Handler::class.java)
+        LoopPlugin::class.java.getDeclaredField("handler").apply { isAccessible = true }.set(loopPlugin, handler)
+
+        loopPlugin.handleApsModeChange("mode-change")
+        val callback = ArgumentCaptor.forClass(Callback::class.java)
+        verify(commandQueue).cancelTempBasal(eq(true), callback.capture())
+        val result = mock(PumpEnactResult::class.java)
+        `when`(result.success).thenReturn(false)
+        `when`(result.comment).thenReturn("Cancellation failed")
+        `when`(rh.gs(app.aaps.core.ui.R.string.temp_basal_delivery_error)).thenReturn("Basal error")
+        callback.value.result(result).run()
+
+        verify(handler, never()).post(any())
+        verify(preferences).put(StringKey.LoopApsMode, ApsMode.CLOSED.name)
+        verify(uiInteraction).runAlarm(anyString(), anyString(), anyInt())
+    }
+
+    @Test
+    fun supersededModeChangeCannotRevertNewerChoice() {
+        val activeTbr = TB(
+            timestamp = 0L,
+            duration = T.mins(30).msecs(),
+            rate = 0.0,
+            isAbsolute = true,
+            type = TB.Type.NORMAL
+        )
+        `when`(processedTbrEbData.getTempBasalIncludingConvertedExtended(anyLong())).thenReturn(activeTbr)
+        `when`(preferences.get(StringKey.LoopApsMode)).thenReturn(ApsMode.OPEN.name, ApsMode.LGS.name)
+        LoopPlugin::class.java.getDeclaredField("lastConfirmedApsMode").apply { isAccessible = true }.set(loopPlugin, ApsMode.CLOSED.name)
+        val handler = mock(Handler::class.java)
+        LoopPlugin::class.java.getDeclaredField("handler").apply { isAccessible = true }.set(loopPlugin, handler)
+
+        loopPlugin.handleApsModeChange("open")
+        loopPlugin.handleApsModeChange("lgs")
+        val callbacks = ArgumentCaptor.forClass(Callback::class.java)
+        verify(commandQueue, org.mockito.Mockito.times(2)).cancelTempBasal(eq(true), callbacks.capture())
+        val failed = mock(PumpEnactResult::class.java)
+        `when`(failed.success).thenReturn(false)
+        callbacks.allValues[0].result(failed).run()
+        val succeeded = mock(PumpEnactResult::class.java)
+        `when`(succeeded.success).thenReturn(true)
+        callbacks.allValues[1].result(succeeded).run()
+
+        verify(preferences, never()).put(StringKey.LoopApsMode, ApsMode.CLOSED.name)
+        verify(handler).post(any())
     }
 
 

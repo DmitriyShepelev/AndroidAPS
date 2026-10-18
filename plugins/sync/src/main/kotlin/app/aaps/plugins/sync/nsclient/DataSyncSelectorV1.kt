@@ -5,6 +5,7 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.plugin.ActivePlugin
+import app.aaps.core.interfaces.profile.Profile
 import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventNSClientNewLog
@@ -82,6 +83,12 @@ class DataSyncSelectorV1 @Inject constructor(
     private val sync = Any()
 
     private val bgUploadEnabled get() = preferences.get(BooleanKey.BgSourceUploadToNs) && activePlugin.activeBgSource !is NSClientSource
+
+    private suspend fun addAndWait(collection: String, pair: DataSyncSelector.DataPair, progress: String, profile: Profile? = null): Boolean {
+        val accepted = activePlugin.activeNsClient?.nsAdd(collection, pair, progress, profile) == true
+        if (accepted) synchronized(pair) { if (!pair.confirmed) pair.waitMillis(60000) }
+        return pair.confirmed
+    }
 
     override suspend fun doUpload() {
         synchronized(sync) {
@@ -191,9 +198,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Only NS id changed: ${bolus.second.id} ")
                     // without nsId = create new
                     bolus.first.ids.nightscoutId == null                                      -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, " $startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, " $startId/$lastDbId")
                     }
                     // with nsId = update if it's modified record
                     bolus.first.ids.nightscoutId != null && bolus.first.id != bolus.second.id -> {
@@ -239,9 +244,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring Carbs. Only NS id changed ID: ${carb.second.id} ")
                     // without nsId = create new
                     carb.first.ids.nightscoutId == null                                    -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, "$startId/$lastDbId")
                     }
                     // with nsId = update if it's modified record
                     carb.first.ids.nightscoutId != null && carb.first.id != carb.second.id -> {
@@ -287,9 +290,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring BolusCalculatorResult. Only NS id changed ID: ${bolusCalculatorResult.second.id} ")
                     // without nsId = create new
                     bolusCalculatorResult.first.ids.nightscoutId == null                                                                      -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, "$startId/$lastDbId")
                     }
                     // with nsId = update if it's modified record
                     bolusCalculatorResult.first.ids.nightscoutId != null && bolusCalculatorResult.first.id != bolusCalculatorResult.second.id -> {
@@ -335,9 +336,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring TemporaryTarget. Only NS id changed ID: ${tt.second.id} ")
                     // without nsId = create new
                     tt.first.ids.nightscoutId == null                                -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, "$startId/$lastDbId")
                     }
                     // existing with nsId = update
                     tt.first.ids.nightscoutId != null                                -> {
@@ -383,9 +382,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring Food. Only NS id changed ID: ${food.second.id} ")
                     // without nsId = create new
                     food.first.ids.nightscoutId == null                                    -> {
-                        activePlugin.activeNsClient?.nsAdd("food", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("food", dataPair, "$startId/$lastDbId")
                     }
                     // with nsId = update
                     food.first.ids.nightscoutId != null                                    -> {
@@ -439,9 +436,7 @@ class DataSyncSelectorV1 @Inject constructor(
                             aapsLogger.info(LTag.NSCLIENT, "Ignoring GlucoseValue. Only NS id changed ID: ${gv.second.id} ")
                         // without nsId = create new
                         gv.first.ids.nightscoutId == null                                -> {
-                            activePlugin.activeNsClient?.nsAdd("entries", dataPair, "$startId/$lastDbId")
-                            synchronized(dataPair) { dataPair.waitMillis(60000) }
-                            cont = dataPair.confirmed
+                            cont = addAndWait("entries", dataPair, "$startId/$lastDbId")
                         }
                         // with nsId = update
                         else                                                             -> {//  gv.first.interfaceIDs.nightscoutId != null
@@ -488,9 +483,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring TherapyEvent. Only NS id changed ID: ${te.second.id} ")
                     // without nsId = create new
                     te.first.ids.nightscoutId == null                                -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, "$startId/$lastDbId")
                     }
                     // nsId = update
                     te.first.ids.nightscoutId != null                                -> {
@@ -527,9 +520,7 @@ class DataSyncSelectorV1 @Inject constructor(
             persistenceLayer.getNextSyncElementDeviceStatus(startId).blockingGet()?.let { deviceStatus ->
                 aapsLogger.info(LTag.NSCLIENT, "Loading DeviceStatus data Start: $startId $deviceStatus")
                 val dataPair = DataSyncSelector.PairDeviceStatus(deviceStatus, lastDbId)
-                activePlugin.activeNsClient?.nsAdd("devicestatus", dataPair, "$startId/$lastDbId")
-                synchronized(dataPair) { dataPair.waitMillis(60000) }
-                cont = dataPair.confirmed
+                cont = addAndWait("devicestatus", dataPair, "$startId/$lastDbId")
                 if (cont) confirmLastDeviceStatusIdIfGreater(deviceStatus.id)
             } ?: run {
                 cont = false
@@ -569,9 +560,7 @@ class DataSyncSelectorV1 @Inject constructor(
                             aapsLogger.info(LTag.NSCLIENT, "Ignoring TemporaryBasal. Only NS id changed ID: ${tb.second.id} ")
                         // without nsId = create new
                         tb.first.ids.nightscoutId == null                                -> {
-                            activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId", profile)
-                            synchronized(dataPair) { dataPair.waitMillis(60000) }
-                            cont = dataPair.confirmed
+                            cont = addAndWait("treatments", dataPair, "$startId/$lastDbId", profile)
                         }
                         // with nsId = update
                         tb.first.ids.nightscoutId != null                                -> {
@@ -620,9 +609,7 @@ class DataSyncSelectorV1 @Inject constructor(
                             aapsLogger.info(LTag.NSCLIENT, "Ignoring ExtendedBolus. Only NS id changed ID: ${eb.second.id} ")
                         // without nsId = create new
                         eb.first.ids.nightscoutId == null                                -> {
-                            activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId", profile)
-                            synchronized(dataPair) { dataPair.waitMillis(60000) }
-                            cont = dataPair.confirmed
+                            cont = addAndWait("treatments", dataPair, "$startId/$lastDbId", profile)
                         }
                         // with nsId = update
                         eb.first.ids.nightscoutId != null                                -> {
@@ -669,9 +656,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring ProfileSwitch. Only NS id changed ID: ${ps.second.id} ")
                     // without nsId = create new
                     ps.first.ids.nightscoutId == null                                -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, "$startId/$lastDbId")
                     }
                     // with nsId = update
                     ps.first.ids.nightscoutId != null                                -> {
@@ -717,9 +702,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring EffectiveProfileSwitch. Only NS id changed ID: ${ps.second.id} ")
                     // without nsId = create new
                     ps.first.ids.nightscoutId == null                                -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, "$startId/$lastDbId")
                     }
                     // with nsId = update
                     ps.first.ids.nightscoutId != null                                -> {
@@ -765,9 +748,7 @@ class DataSyncSelectorV1 @Inject constructor(
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring OfflineEvent. Only NS id changed ID: ${oe.second.id} ")
                     // without nsId = create new
                     oe.first.ids.nightscoutId == null                                -> {
-                        activePlugin.activeNsClient?.nsAdd("treatments", dataPair, "$startId/$lastDbId")
-                        synchronized(dataPair) { dataPair.waitMillis(60000) }
-                        cont = dataPair.confirmed
+                        cont = addAndWait("treatments", dataPair, "$startId/$lastDbId")
                     }
                     // existing with nsId = update
                     oe.first.ids.nightscoutId != null                                -> {
@@ -804,11 +785,9 @@ class DataSyncSelectorV1 @Inject constructor(
             if (JsonHelper.safeGetLongAllowNull(profileJson, "date") == null)
                 profileJson.put("date", profileStore.getStartDate())
             val dataPair = DataSyncSelector.PairProfileStore(profileJson, dateUtil.now())
-            activePlugin.activeNsClient?.nsAdd("profile", dataPair, "")
-            synchronized(dataPair) { dataPair.waitMillis(60000) }
+            val confirmed = addAndWait("profile", dataPair, "")
             val now = dateUtil.now()
-            val cont = dataPair.confirmed
-            if (cont) confirmLastProfileStore(now)
+            if (confirmed) confirmLastProfileStore(now)
         }
     }
 }

@@ -141,10 +141,13 @@ class LoopPlugin @Inject constructor(
     override var closedLoopEnabled: Constraint<Boolean>? = null
 
     private var handler: Handler? = null
+    @Volatile private var lastConfirmedApsMode: String? = null
+    private var modeChangeId = 0L
 
     override fun onStart() {
         createNotificationChannel()
         super.onStart()
+        lastConfirmedApsMode = preferences.get(StringKey.LoopApsMode)
         handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
         disposable += rxBus
             .toObservable(EventTempTargetChange::class.java)
@@ -160,7 +163,7 @@ class LoopPlugin @Inject constructor(
         disposable += rxBus
             .toObservable(EventPreferenceChange::class.java)
             .observeOn(aapsSchedulers.io)
-            .filter { it.isChanged(StringKey.LoopApsMode.key) }
+            .filter { it.isChanged(StringKey.LoopApsMode.key) && preferences.get(StringKey.LoopApsMode) != lastConfirmedApsMode }
             .subscribe({ handleApsModeChange("EventPreferenceChange:LoopApsMode") }, fabricPrivacy::logException)
     }
 
@@ -764,22 +767,36 @@ class LoopPlugin @Inject constructor(
         })
     }
 
+    @Synchronized
     override fun handleApsModeChange(initiator: String) {
+        val requestedMode = preferences.get(StringKey.LoopApsMode)
+        val previousMode = lastConfirmedApsMode
+        val changeId = ++modeChangeId
         // Cancel any active temp basal so the new mode starts fresh and the
         // user does not have to wait for an existing TBR (e.g. zero-temp from
         // open loop) to expire before the new mode's logic takes effect.
         val activeTemp = processedTbrEbData.getTempBasalIncludingConvertedExtended(dateUtil.now())
         if (activeTemp == null) {
             // No TBR to cancel — skip the pump round-trip and just invoke the loop.
+            lastConfirmedApsMode = requestedMode
             handler?.post { invoke(initiator, true) }
             return
         }
         commandQueue.cancelTempBasal(true, object : Callback() {
             override fun run() {
-                if (!result.success) {
-                    uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.temp_basal_delivery_error), app.aaps.core.ui.R.raw.boluserror)
+                synchronized(this@LoopPlugin) {
+                    if (changeId != modeChangeId) return
+                    if (!result.success) {
+                        previousMode?.let {
+                            preferences.put(StringKey.LoopApsMode, it)
+                            rxBus.send(EventPreferenceChange(StringKey.LoopApsMode.key))
+                        }
+                        uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.temp_basal_delivery_error), app.aaps.core.ui.R.raw.boluserror)
+                        return
+                    }
+                    lastConfirmedApsMode = requestedMode
+                    handler?.post { invoke(initiator, true) }
                 }
-                handler?.post { invoke(initiator, true) }
             }
         })
     }

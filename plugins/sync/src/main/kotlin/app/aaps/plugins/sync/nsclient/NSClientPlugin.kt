@@ -193,7 +193,7 @@ class NSClientPlugin @Inject constructor(
     }
 
     override suspend fun nsAdd(collection: String, dataPair: DataSyncSelector.DataPair, progress: String, profile: Profile?): Boolean {
-        when (dataPair) {
+        val data = when (dataPair) {
             is DataSyncSelector.PairBolus                  -> dataPair.value.toJson(true, dateUtil)
             is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
             is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
@@ -209,10 +209,8 @@ class NSClientPlugin @Inject constructor(
             is DataSyncSelector.PairOfflineEvent           -> dataPair.value.toJson(true, dateUtil)
             is DataSyncSelector.PairProfileStore           -> dataPair.value
             else                                           -> null
-        }?.let { data ->
-            nsClientService?.dbAdd(collection, data, dataPair, progress)
-        }
-        return true
+        } ?: return false
+        return nsClientService?.dbAddAwaitAck(collection, data, dataPair, progress) == true
     }
 
     override suspend fun nsUpdate(collection: String, dataPair: DataSyncSelector.DataPair, progress: String, profile: Profile?): Boolean {

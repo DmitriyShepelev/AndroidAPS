@@ -20,39 +20,39 @@ class NSAddAck(
     private val nsClientService: NSClientService,
     private val dateUtil: DateUtil,
     private val dataWorkerStorage: DataWorkerStorage,
-    val originalObject: Any? = null
+    val originalObject: Any? = null,
+    private val onResult: ((Boolean) -> Unit)? = null
 ) : Event(), Ack {
 
     var id: String? = null
     var json: JSONObject? = null
     override fun call(vararg args: Any) {
-        // Regular response
+        var accepted = false
         try {
-            val responseArray = args[0] as JSONArray
-            val response: JSONObject
-            if (responseArray.length() > 0) {
-                response = responseArray.getJSONObject(0)
-                id = response.getString("_id")
-                json = response
-            }
-            processAddAck()
-            return
-        } catch (e: Exception) {
-            aapsLogger.error("Unhandled exception", e)
-        }
-        // Check for not authorized
-        try {
-            val response = args[0] as JSONObject
-            if (response.has("result")) {
-                id = null
-                if (response.getString("result").contains("Not")) {
-                    rxBus.send(EventNSClientRestart())
-                    return
+            when (val response = args.firstOrNull()) {
+                is JSONArray -> {
+                    if (response.length() > 0) {
+                        val record = response.getJSONObject(0)
+                        id = record.getString("_id").takeIf { it.isNotBlank() }
+                        if (id != null) {
+                            json = record
+                            processAddAck()
+                            accepted = true
+                        }
+                    }
                 }
-                aapsLogger.debug(LTag.NSCLIENT, "DBACCESS " + response.getString("result"))
+                is JSONObject -> {
+                    if (response.has("result")) {
+                        val result = response.getString("result")
+                        if (result.contains("Not")) rxBus.send(EventNSClientRestart())
+                        else aapsLogger.debug(LTag.NSCLIENT, "DBACCESS $result")
+                    }
+                }
             }
         } catch (e: Exception) {
             aapsLogger.error("Unhandled exception", e)
+        } finally {
+            onResult?.invoke(accepted)
         }
     }
 

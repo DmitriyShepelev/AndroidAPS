@@ -51,6 +51,17 @@ class DateUtilImplTest : TestBase() {
         assertThat(DateUtilImpl(context).toISOString(1513902750000L)).isEqualTo("2017-12-22T00:32:30.000Z")
     }
 
+    @Test
+    fun timeZoneByOffsetPreservesFractionalHourOffsets() {
+        val dateUtil = DateUtilImpl(context)
+
+        assertThat(dateUtil.timeZoneByOffset(19_800_000L).rawOffset).isEqualTo(19_800_000)
+        assertThat(dateUtil.timeZoneByOffset(20_700_000L).rawOffset).isEqualTo(20_700_000)
+        assertThat(dateUtil.timeZoneByOffset(-12_600_000L).rawOffset).isEqualTo(-12_600_000)
+        assertThat(dateUtil.timeZoneByOffset(19_800_000L).useDaylightTime()).isFalse()
+        assertThat(dateUtil.timeZoneByOffset(0L).id).isEqualTo("UTC")
+    }
+
     @Test fun secondsOfTheDayToMillisecondsTest() {
         assertThat(Date(DateUtilImpl(context).secondsOfTheDayToMilliseconds((T.hours(1).secs() + T.mins(1).secs() + 1).toInt())).toString()).contains("01:01:00")
     }

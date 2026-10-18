@@ -145,7 +145,7 @@ class DataSyncSelectorSamsungHealth @Inject constructor(
      * 2. Calculate time range: cursor -> now
      * 3. Read data from Samsung Health
      * 4. Upload each data point
-     * 5. On success, update cursor to max timestamp in batch
+     * 5. Advance the cursor only past fully uploaded timestamps
      */
     private suspend fun syncDataType(dataType: SamsungHealthDataType) {
         val lastSyncMs = syncState.getLastSyncTimestamp(dataType)
@@ -188,25 +188,25 @@ class DataSyncSelectorSamsungHealth @Inject constructor(
         // Sort by timestamp to ensure we process in order
         val sortedData = dataList.sortedBy { it.timestamp }
         
-        // Upload each data point and track the maximum timestamp successfully uploaded
+        // Only complete timestamp groups may be skipped by the next incremental read.
         var maxSuccessfulTimestamp = lastSyncMs
         var successCount = 0
-        
-        for (data in sortedData) {
-            val success = uploadToNightscoutAndWait(data)
-            if (success) {
-                successCount++
-                uploadSuccessCount.incrementAndGet()
-                // Track the effective end time (for data with duration, use end time)
-                val effectiveTimestamp = data.getEffectiveEndTime()
-                if (effectiveTimestamp > maxSuccessfulTimestamp) {
-                    maxSuccessfulTimestamp = effectiveTimestamp
+
+        for ((timestamp, records) in sortedData.groupBy { it.timestamp }) {
+            var groupSucceeded = true
+            for (data in records) {
+                if (uploadToNightscoutAndWait(data)) {
+                    successCount++
+                    uploadSuccessCount.incrementAndGet()
+                } else {
+                    uploadFailureCount.incrementAndGet()
+                    aapsLogger.warn(LTag.NSCLIENT, "Upload failed for ${data.dataType.name} at ${dateUtil.dateAndTimeString(data.timestamp)}")
+                    groupSucceeded = false
+                    break
                 }
-            } else {
-                uploadFailureCount.incrementAndGet()
-                // Continue uploading remaining items but don't advance cursor past this point
-                aapsLogger.warn(LTag.NSCLIENT, "Upload failed for ${data.dataType.name} at ${dateUtil.dateAndTimeString(data.timestamp)}")
             }
+            if (!groupSucceeded) break
+            maxSuccessfulTimestamp = maxOf(maxSuccessfulTimestamp, timestamp)
         }
         
         // Update cursor ONLY if we successfully uploaded at least one item
@@ -299,10 +299,13 @@ class DataSyncSelectorSamsungHealth @Inject constructor(
             val dataPair = DataSyncSelector.PairDeviceStatus(deviceStatus, samsungHealthData.timestamp)
             
             // Upload using NSClient
-            nsClient.nsAdd("devicestatus", dataPair, "Samsung Health ${samsungHealthData.dataType.name}")
-            
-            aapsLogger.debug(LTag.NSCLIENT, "Uploaded ${samsungHealthData.dataType.name}: ${samsungHealthData.value} at ${dateUtil.dateAndTimeString(samsungHealthData.timestamp)}")
-            true
+            val uploaded = nsClient.nsAdd("devicestatus", dataPair, "Samsung Health ${samsungHealthData.dataType.name}")
+            if (uploaded) {
+                aapsLogger.debug(LTag.NSCLIENT, "Uploaded ${samsungHealthData.dataType.name}: ${samsungHealthData.value} at ${dateUtil.dateAndTimeString(samsungHealthData.timestamp)}")
+            } else {
+                aapsLogger.error(LTag.NSCLIENT, "Nightscout rejected ${samsungHealthData.dataType.name} at ${dateUtil.dateAndTimeString(samsungHealthData.timestamp)}")
+            }
+            uploaded
         } catch (e: Exception) {
             aapsLogger.error(LTag.NSCLIENT, "Failed to upload Samsung Health data", e)
             false

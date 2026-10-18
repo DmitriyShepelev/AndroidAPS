@@ -459,7 +459,10 @@ class NSClientV3Plugin @Inject constructor(
                 when (result.response) {
                     200  -> rxBus.send(EventNSClientNewLog("◄ UPDATED", "OK ProfileStore"))
                     201  -> rxBus.send(EventNSClientNewLog("◄ ADDED", "OK ProfileStore"))
-                    404  -> rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                    404  -> {
+                        rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                        return false
+                    }
 
                     else -> {
                         rxBus.send(EventNSClientNewLog("◄ ERROR", "${result.errorResponse}"))
@@ -484,7 +487,10 @@ class NSClientV3Plugin @Inject constructor(
                 when (result.response) {
                     200  -> rxBus.send(EventNSClientNewLog("◄ UPDATED", "OK ${dataPair.value.javaClass.simpleName}"))
                     201  -> rxBus.send(EventNSClientNewLog("◄ ADDED", "OK ${dataPair.value.javaClass.simpleName} ${result.identifier}"))
-                    404  -> rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                    404  -> {
+                        rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                        return false
+                    }
 
                     else -> {
                         rxBus.send(EventNSClientNewLog("◄ ERROR", "${result.errorResponse} "))
@@ -530,8 +536,14 @@ class NSClientV3Plugin @Inject constructor(
                 when (result.response) {
                     200  -> rxBus.send(EventNSClientNewLog("◄ UPDATED", "OK ${dataPair.value.javaClass.simpleName}"))
                     201  -> rxBus.send(EventNSClientNewLog("◄ ADDED", "OK ${dataPair.value.javaClass.simpleName}"))
-                    400  -> rxBus.send(EventNSClientNewLog("◄ FAIL", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
-                    404  -> rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                    400  -> {
+                        rxBus.send(EventNSClientNewLog("◄ FAIL", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                        return false
+                    }
+                    404  -> {
+                        rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                        return false
+                    }
 
                     else -> {
                         rxBus.send(EventNSClientNewLog("◄ ERROR", "${result.errorResponse} "))
@@ -576,8 +588,14 @@ class NSClientV3Plugin @Inject constructor(
                 when (result.response) {
                     200  -> rxBus.send(EventNSClientNewLog("◄ UPDATED", "OK ${dataPair.value.javaClass.simpleName}"))
                     201  -> rxBus.send(EventNSClientNewLog("◄ ADDED", "OK ${dataPair.value.javaClass.simpleName}"))
-                    400  -> rxBus.send(EventNSClientNewLog("◄ FAIL", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
-                    404  -> rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                    400  -> {
+                        rxBus.send(EventNSClientNewLog("◄ FAIL", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                        return false
+                    }
+                    404  -> {
+                        rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                        return false
+                    }
 
                     else -> {
                         rxBus.send(EventNSClientNewLog("◄ ERROR", "${result.errorResponse} "))
@@ -643,8 +661,14 @@ class NSClientV3Plugin @Inject constructor(
                     when (result.response) {
                         200  -> rxBus.send(EventNSClientNewLog("◄ UPDATED", "OK ${dataPair.value.javaClass.simpleName}"))
                         201  -> rxBus.send(EventNSClientNewLog("◄ ADDED", "OK ${dataPair.value.javaClass.simpleName}"))
-                        400  -> rxBus.send(EventNSClientNewLog("◄ FAIL", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
-                        404  -> rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                        400  -> {
+                            rxBus.send(EventNSClientNewLog("◄ FAIL", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                            return false
+                        }
+                        404  -> {
+                            rxBus.send(EventNSClientNewLog("◄ NOT_FOUND", "${dataPair.value.javaClass.simpleName} ${result.errorResponse}"))
+                            return false
+                        }
 
                         else -> {
                             rxBus.send(EventNSClientNewLog("◄ ERROR", "${result.errorResponse} "))

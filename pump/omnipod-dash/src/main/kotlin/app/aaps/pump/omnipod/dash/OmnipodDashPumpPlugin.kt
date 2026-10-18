@@ -464,7 +464,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
                         rxBus.send(EventTempBasalChange())
                     }
                     .ignoreElements()
-            ).doOnComplete {
+            ).doFinally {
                 notifyOnUnconfirmed(
                     Notification.FAILED_UPDATE_PROFILE,
                     rh.gs(R.string.suspend_delivery_is_unconfirmed),
@@ -636,8 +636,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
             }.toSingle {
                 instantiator.providePumpEnactResult().success(true).enacted(true).bolusDelivered(deliveredBolusAmount)
             }.onErrorReturnItem(
-                // success if canceled
-                instantiator.providePumpEnactResult().success(bolusCanceled).enacted(false)
+                instantiator.providePumpEnactResult().success(false).enacted(false)
             )
                 .blockingGet()
             aapsLogger.info(
@@ -839,7 +838,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
                 .filter { podEvent -> podEvent.isCommandSent() }
                 .map { pumpSyncTempBasal(absoluteRate, durationInMinutes.toLong(), tbrType) }
                 .ignoreElements(),
-        ).doOnComplete {
+        ).doFinally {
             notifyOnUnconfirmed(
                 Notification.OMNIPOD_TBR_ALERTS,
                 rh.gs(R.string.setting_temp_basal_might_have_basal_failed),
@@ -897,7 +896,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
                 executeProgrammingCommand(
                     historyEntry = history.createRecord(OmnipodCommandType.CANCEL_TEMPORARY_BASAL),
                     command = omnipodManager.stopTempBasal(hasTempBasalBeepEnabled()).ignoreElements()
-                ).doOnComplete {
+                ).doFinally {
                     notifyOnUnconfirmed(
                         Notification.OMNIPOD_TBR_ALERTS,
                         rh.gs(R.string.cancelling_temp_basal_might_have_failed),
@@ -952,7 +951,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
         return executeProgrammingCommand(
             historyEntry = history.createRecord(OmnipodCommandType.CANCEL_TEMPORARY_BASAL),
             command = omnipodManager.stopTempBasal(hasTempBasalBeepEnabled()).ignoreElements(),
-        ).doOnComplete {
+        ).doFinally {
             notifyOnUnconfirmed(
                 Notification.OMNIPOD_TBR_ALERTS,
                 rh.gs(R.string.cancel_temp_basal_result_is_uncertain),
@@ -1449,30 +1448,37 @@ class OmnipodDashPumpPlugin @Inject constructor(
         post: Completable = Completable.complete(),
         checkNoActiveCommand: Boolean = true
     ): Completable {
-        return Completable.concat(
-            listOf(
-                pre,
-                if (checkNoActiveCommand)
-                    podStateManager.observeNoActiveCommand()
-                else
-                    Completable.complete(),
-                historyEntry
-                    .flatMap { activeCommandEntry(it) }
-                    .ignoreElement(),
-                command.doOnError {
-                    podStateManager.activeCommand?.sendError = it
-                    aapsLogger.error(LTag.PUMP, "Error executing command", it)
-                }.onErrorComplete(),
-                history.updateFromState(podStateManager),
-                podStateManager.updateActiveCommand()
-                    .map { handleCommandConfirmation(it) }
-                    .ignoreElement(),
-                verifyPumpState(),
-                checkPodKaput(),
-                refreshOverview(),
-                post,
+        return Completable.defer {
+            var commandError: Throwable? = null
+            Completable.concat(
+                listOf(
+                    pre,
+                    if (checkNoActiveCommand)
+                        podStateManager.observeNoActiveCommand()
+                    else
+                        Completable.complete(),
+                    historyEntry
+                        .flatMap { activeCommandEntry(it) }
+                        .ignoreElement(),
+                    command.doOnError {
+                        commandError = it
+                        podStateManager.activeCommand?.sendError = it
+                        aapsLogger.error(LTag.PUMP, "Error executing command", it)
+                    }.onErrorComplete(),
+                    history.updateFromState(podStateManager),
+                    podStateManager.updateActiveCommand()
+                        .map { handleCommandConfirmation(it) }
+                        .ignoreElement(),
+                    verifyPumpState(),
+                    checkPodKaput(),
+                    refreshOverview(),
+                    post,
+                    // A failed response does not prove that the pod rejected the command.
+                    // Reconcile first, then report the transport failure to the caller.
+                    Completable.defer { commandError?.let { Completable.error(it) } ?: Completable.complete() },
+                )
             )
-        )
+        }
     }
 
     private fun refreshOverview(): Completable = Completable.defer {

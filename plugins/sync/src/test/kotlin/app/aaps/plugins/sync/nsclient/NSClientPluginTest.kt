@@ -1,15 +1,19 @@
 package app.aaps.plugins.sync.nsclient
 
 import android.content.SharedPreferences
+import app.aaps.core.data.model.DS
 import app.aaps.core.interfaces.nsclient.NSSettingsStatus
+import app.aaps.core.interfaces.sync.DataSyncSelector
 import app.aaps.core.validators.preferences.AdaptiveDoublePreference
 import app.aaps.core.validators.preferences.AdaptiveIntPreference
 import app.aaps.core.validators.preferences.AdaptiveIntentPreference
 import app.aaps.core.validators.preferences.AdaptiveStringPreference
 import app.aaps.core.validators.preferences.AdaptiveSwitchPreference
 import app.aaps.core.validators.preferences.AdaptiveUnitPreference
+import app.aaps.plugins.sync.nsclient.extensions.toJson
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mock
@@ -79,5 +83,28 @@ class NSClientPluginTest : TestBaseWithProfile() {
         val screen = preferenceManager.createPreferenceScreen(context)
         nsClientPlugin.addPreferenceScreen(preferenceManager, screen, context, null)
         assertThat(screen.preferenceCount).isGreaterThan(0)
+    }
+
+    @Test
+    fun deviceStatusIncludesHealthAndNutrition() {
+        val deviceStatus = DS(
+            timestamp = now,
+            uploaderBattery = 0,
+            isCharging = null,
+            samsungHealth = """{"dataType":"HEART_RATE","value":72}""",
+            nutrition = """{"name":"Lunch","carbs":30}"""
+        )
+
+        val json = deviceStatus.toJson(dateUtil)
+
+        assertThat(json.getJSONObject("samsungHealth").getInt("value")).isEqualTo(72)
+        assertThat(json.getJSONObject("nutrition").getString("name")).isEqualTo("Lunch")
+    }
+
+    @Test
+    fun disconnectedClientDoesNotReportUploadSuccess() = runTest {
+        val status = DS(timestamp = now, uploaderBattery = 0, isCharging = null, samsungHealth = """{"value":72}""")
+
+        assertThat(nsClientPlugin.nsAdd("devicestatus", DataSyncSelector.PairDeviceStatus(status, now), "health")).isFalse()
     }
 }

@@ -713,10 +713,13 @@ class MealLoggerPlugin @Inject constructor(
             val dataPair = DataSyncSelector.PairDeviceStatus(deviceStatus, mealEntry.timestamp)
             
             // Upload using NSClient
-            nsClient.nsAdd("devicestatus", dataPair, "MealLogger ${mealEntry.name}")
-            
-            aapsLogger.info(LTag.MEALLOGGER, "Uploaded meal to Nightscout: ${mealEntry.name}")
-            true
+            val uploaded = nsClient.nsAdd("devicestatus", dataPair, "MealLogger ${mealEntry.name}")
+            if (uploaded) {
+                aapsLogger.info(LTag.MEALLOGGER, "Uploaded meal to Nightscout: ${mealEntry.name}")
+            } else {
+                aapsLogger.error(LTag.MEALLOGGER, "Nightscout rejected meal: ${mealEntry.name}")
+            }
+            uploaded
         } catch (e: Exception) {
             aapsLogger.error(LTag.MEALLOGGER, "Failed to upload meal to Nightscout", e)
             false
