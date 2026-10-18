@@ -3,7 +3,16 @@
 Meal Logger saves new meals, injections, workouts, and check-ins in a private SQLite
 database in the phone's no-backup app storage. Saving a meal no longer uploads it to Nightscout or
 automatically requests an AI suggestion. Injections recorded with **Record injection
-taken** do not alter pump delivery, displayed AAPS IOB, or loop calculations.
+taken** also create/update an AAPS treatment, affecting displayed IOB but never
+delivering insulin. The per-injection **Include in loop IOB** control is off by
+default; enabling it can change automated insulin delivery. AAPS may sync
+treatments to Nightscout if NSClient is configured to upload them. Do not
+record the same syringe dose again via Treatments or a meal-linked insulin field.
+Old journal-only injections remain journal-only when edited to avoid duplicating
+any corresponding treatment you might have entered separately. If an AAPS save
+fails, the journal marks the injection pending; retry that same entry from History
+instead of creating another. Nightscout restore may not preserve `accountInLoop`
+and may default restored treatments to included in the loop.
 Optional AI dose previews must be explicitly enabled and requested; those previews
 send the selected meal and context to the configured external service.
 

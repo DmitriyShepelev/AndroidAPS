@@ -220,10 +220,49 @@ class MealLoggerPlugin @Inject constructor(
         scope.launch {
             val result = runCatching {
                 require(timestamp > 0 && timestamp <= System.currentTimeMillis() + 60000L)
+                importRecentMeals()
                 when (type) {
                     "injection" -> {
                         require(data.getString("insulinType") in listOf("Lyumjev", "Regular Insulin"))
                         require(data.getDouble("units").let { it.isFinite() && it > 0 })
+                        val prior = localJournal.find(id)
+                        require(prior == null || prior.type == "injection") { "Journal ID belongs to a different entry" }
+                        if (prior != null && !prior.data.has("aapsLinkState")) {
+                            require(!data.optBoolean("accountInLoop", false)) { "Legacy journal-only injections cannot be included in loop IOB" }
+                            localJournal.save(JournalEvent(id, type, timestamp, data))
+                            return@runCatching JournalEvent(id, type, timestamp, data)
+                        }
+                        val accountInLoop = data.optBoolean("accountInLoop", false)
+                        val marker = "MealLogger injection:$id"
+                        val originalTimestamp = prior?.data?.optLong("aapsOriginalTimestamp", prior.timestamp) ?: timestamp
+                        val start = (minOf(originalTimestamp, timestamp) - 1L).coerceAtLeast(0L)
+                        val matches = persistenceLayer.getBolusesFromTimeIncludingInvalid(start, true).blockingGet()
+                            .filter { it.notes == marker }
+                        check(matches.size <= 1) { "Multiple AAPS treatments match this injection; resolve duplicates before editing" }
+                        val existing = matches.singleOrNull()
+                        check(existing == null || existing.isValid) { "This AAPS treatment was removed; it cannot be recreated by editing the journal" }
+                        val pending = JSONObject(data.toString()).put("aapsLinkState", "pending")
+                            .put("aapsOriginalTimestamp", originalTimestamp)
+                        localJournal.save(JournalEvent(id, type, timestamp, pending))
+                        val insulinType = data.getString("insulinType")
+                        val (label, dia, peak) = getInsulinConfig(insulinType, profileFunction.getProfile()?.dia ?: 5.0)
+                        val bolus = (existing ?: BS(
+                            timestamp = timestamp, amount = data.getDouble("units"), type = BS.Type.NORMAL
+                        )).copy(
+                            timestamp = timestamp,
+                            amount = data.getDouble("units"),
+                            notes = marker,
+                            icfg = ICfg(label, (dia * 3600000.0).toLong(), (peak * 60000.0).toLong()),
+                            accountInLoop = accountInLoop
+                        )
+                        if (existing == null || !bolus.contentEqualsTo(existing)) {
+                            val saved = persistenceLayer.insertOrUpdateBolus(
+                                bolus, Action.BOLUS, Sources.MealLogger, marker
+                            ).blockingGet()
+                            check(saved.inserted.isNotEmpty() || saved.updated.isNotEmpty()) { "AAPS did not confirm saving the injection" }
+                        }
+                        data.put("accountInLoop", accountInLoop).put("aapsLinkState", "linked")
+                            .put("aapsOriginalTimestamp", originalTimestamp)
                     }
                     "workout" -> {
                         require(data.getString("name").isNotBlank())
@@ -232,7 +271,6 @@ class MealLoggerPlugin @Inject constructor(
                     "checkin" -> require(data.getString("note").isNotBlank())
                     else -> throw IllegalArgumentException("Unknown journal event type: $type")
                 }
-                importRecentMeals()
                 JournalEvent(id, type, timestamp, data).also(localJournal::save)
             }
             result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not save journal event", it) }
@@ -294,7 +332,7 @@ class MealLoggerPlugin @Inject constructor(
                     .put("generatedAt", System.currentTimeMillis()).put("journalEvents", events)
                     .put("glucose", glucose).put("aapsBoluses", boluses).put("temporaryBasals", basals)
                     .put("extendedBoluses", extended)
-                    .put("limitations", "Only temporary basal changes are included, not the scheduled basal profile. Journal injections are record-only and do not alter AAPS loop calculations.")
+                    .put("limitations", "Only temporary basal changes are included, not the scheduled basal profile. New journal injections also create AAPS boluses; matching journalEvents and aapsBoluses are the same dose, not two doses. Legacy journal-only injections may have no matching AAPS bolus. Entries with accountInLoop=false are excluded from loop IOB but can affect autosens.")
                     .toString(2)
             }
             result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not prepare journal export", it) }

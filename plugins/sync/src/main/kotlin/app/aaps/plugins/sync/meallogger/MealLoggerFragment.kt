@@ -343,6 +343,7 @@ class MealLoggerFragment : DaggerFragment() {
 
     private fun showInjectionDialog(existing: JournalEvent? = null) {
         val eventId = existing?.id ?: java.util.UUID.randomUUID().toString()
+        val legacy = existing != null && !existing.data.has("aapsLinkState")
         val types = arrayOf("Lyumjev", "Regular Insulin")
         val fields = android.widget.LinearLayout(requireContext()).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -373,8 +374,14 @@ class MealLoggerFragment : DaggerFragment() {
         fields.addView(type)
         fields.addView(units)
         fields.addView(time)
+        val includeInLoop = android.widget.CheckBox(requireContext()).apply {
+            text = rh.gs(R.string.meal_logger_count_in_loop)
+            isChecked = existing?.data?.optBoolean("accountInLoop", false) ?: false
+            visibility = if (legacy) View.GONE else View.VISIBLE
+        }
+        fields.addView(includeInLoop)
         fields.addView(android.widget.TextView(requireContext()).apply {
-            text = rh.gs(R.string.meal_logger_journal_injection_note)
+            text = rh.gs(if (legacy) R.string.meal_logger_legacy_journal_note else R.string.meal_logger_journal_injection_note)
         })
         val dialog = AlertDialog.Builder(requireContext())
             .setTitle(R.string.meal_logger_record_injection).setView(fields)
@@ -390,12 +397,18 @@ class MealLoggerFragment : DaggerFragment() {
                 val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 button.isEnabled = false
                 mealLoggerPlugin.saveJournalEvent(
-                    "injection", takenAt, JSONObject().put("insulinType", types[type.selectedItemPosition]).put("units", dose),
+                    "injection", takenAt, JSONObject().put("insulinType", types[type.selectedItemPosition])
+                        .put("units", dose).put("accountInLoop", includeInLoop.isChecked),
                     eventId
                 ) { result ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
-                    result.onSuccess { binding.statusText.text = rh.gs(R.string.meal_logger_local_saved); dialog.dismiss() }
-                        .onFailure { button.isEnabled = true; showError(it.message ?: "Could not save injection") }
+                    result.onSuccess {
+                        binding.statusText.text = rh.gs(if (legacy) R.string.meal_logger_local_saved else R.string.meal_logger_injection_saved)
+                        dialog.dismiss()
+                    }.onFailure {
+                        button.isEnabled = true
+                        showError("Injection may be pending in AAPS; retry this same entry. ${it.message ?: "Unknown error"}")
+                    }
                 }
             }
         }
@@ -496,7 +509,7 @@ class MealLoggerFragment : DaggerFragment() {
                 val labels = events.map { event ->
                     val description = when (event.type) {
                         "meal" -> event.data.optString("name")
-                        "injection" -> "${event.data.optString("insulinType")}: ${event.data.optDouble("units")} U"
+                        "injection" -> "${event.data.optString("insulinType")}: ${event.data.optDouble("units")} U${if (event.data.optString("aapsLinkState") == "pending") " (AAPS pending; tap to retry)" else ""}"
                         "workout" -> "${event.data.optString("name")}${if (event.data.has("endTimestamp")) " (finished)" else " (active)"}"
                         else -> event.data.optString("note")
                     }

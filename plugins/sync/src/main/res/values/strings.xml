@@ -362,7 +362,10 @@
     <string name="meal_logger_all_history">All history</string>
     <string name="meal_logger_insulin_type">Insulin</string>
     <string name="meal_logger_insulin_time">Injection time: %1$s (tap to change)</string>
-    <string name="meal_logger_journal_injection_note">Journal only: this does not change pump delivery, displayed IOB, or closed-loop calculations.</string>
+    <string name="meal_logger_journal_injection_note">Records insulin already injected; does not deliver it. Even when loop IOB is off, AAPS autosens may be affected. AAPS may sync treatments to Nightscout. Do not record this dose twice.</string>
+    <string name="meal_logger_count_in_loop">Include in loop IOB (off by default; enabling changes automated delivery)</string>
+    <string name="meal_logger_injection_saved">Injection saved in AAPS and journal</string>
+    <string name="meal_logger_legacy_journal_note">This older entry remains journal-only when edited. It may already have been recorded in AAPS; do not record it twice.</string>
     <string name="meal_logger_workout_name">Workout name</string>
     <string name="meal_logger_workout_details">Optional: exercises, loads, sets and reps</string>
     <string name="meal_logger_workout_started">Workout started</string>

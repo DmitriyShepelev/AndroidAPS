@@ -34,5 +34,28 @@ class LocalJournalTest {
         } finally {
             context.deleteDatabase(databaseName)
         }
+
+        @Test
+        fun pendingInjectionSurvivesReopenForRetryWithSameId() {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val databaseName = File(context.noBackupFilesDir, "journal-test-${UUID.randomUUID()}.db").absolutePath
+            try {
+                val pending = JSONObject().put("insulinType", "Regular Insulin").put("units", 2.0)
+                    .put("aapsLinkState", "pending").put("aapsOriginalTimestamp", 100L)
+                LocalJournal(context, databaseName).use {
+                    it.save(JournalEvent("injection-1", "injection", 100L, pending))
+                }
+                LocalJournal(context, databaseName).use {
+                    val entry = it.find("injection-1")!!
+                    assertEquals("pending", entry.data.getString("aapsLinkState"))
+                    assertEquals(100L, entry.data.getLong("aapsOriginalTimestamp"))
+                    it.save(entry.copy(timestamp = 110L, data = JSONObject(entry.data.toString()).put("aapsLinkState", "linked")))
+                    assertEquals(1, it.list().size)
+                    assertEquals(110L, it.find("injection-1")!!.timestamp)
+                }
+            } finally {
+                context.deleteDatabase(databaseName)
+            }
+        }
     }
 }
