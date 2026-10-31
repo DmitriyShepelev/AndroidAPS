@@ -58,6 +58,7 @@ class MealLoggerFragment : DaggerFragment() {
     private var recentMealsAdapter: RecentMealsAdapter? = null
     
     private var editingComponentIndex: Int? = null
+    private var latestSearchQuery: String? = null
     // ID of the favorite meal currently loaded/being edited, if any
     private var currentMealId: String? = null
 
@@ -734,7 +735,7 @@ class MealLoggerFragment : DaggerFragment() {
             .toObservable(EventFoodSearchResults::class.java)
             .observeOn(aapsSchedulers.main)
             .subscribe({ event ->
-                onSearchResults(event.results)
+                if (event.query == latestSearchQuery) onSearchResults(event.results, event.warnings)
             }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling search results", it) })
         
         disposable += rxBus
@@ -815,10 +816,12 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun searchFood(query: String) {
+        latestSearchQuery = query
         binding.statusText.text = rh.gs(R.string.meal_logger_searching)
         binding.searchProgressBar.visibility = View.VISIBLE
         
         mealLoggerPlugin.searchFood(query) { result ->
+            if (_binding == null || !isAdded || query != latestSearchQuery) return@searchFood
             binding.searchProgressBar.visibility = View.GONE
             result.onFailure { error ->
                 showError(error.message ?: "Search failed")
@@ -845,13 +848,15 @@ class MealLoggerFragment : DaggerFragment() {
         binding.statusText.text = rh.gs(R.string.meal_logger_product_found)
     }
 
-    private fun onSearchResults(results: List<FoodProduct>) {
+    private fun onSearchResults(results: List<FoodProduct>, warnings: List<String> = emptyList()) {
         searchResultsAdapter?.submitList(results)
-        binding.statusText.text = if (results.isEmpty()) {
+        val summary = if (results.isEmpty()) {
             rh.gs(R.string.meal_logger_no_results)
         } else {
             rh.gs(R.string.meal_logger_found_results, results.size)
         }
+        binding.statusText.text = if (warnings.isEmpty()) summary
+        else rh.gs(R.string.meal_logger_search_partial, summary, warnings.joinToString("\n"))
         
         // Show search results section
         binding.searchResultsSection.visibility = View.VISIBLE
@@ -2461,7 +2466,13 @@ class MealLoggerFragment : DaggerFragment() {
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             fun bind(product: FoodProduct) {
                 itemView.findViewById<android.widget.TextView>(R.id.food_name).text = product.name
-                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text = product.brand ?: ""
+                val basis = when {
+                    product.isNutritionPer100g -> "per 100 g"
+                    !product.servingSize.isNullOrBlank() -> "per ${product.servingSize}"
+                    else -> null
+                }
+                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text =
+                    listOfNotNull(product.brand, product.dataSource?.label, basis).joinToString(" · ")
                 itemView.findViewById<android.widget.TextView>(R.id.food_calories).text = 
                     "${product.nutrition.calories.toInt()} cal"
                 itemView.findViewById<android.widget.TextView>(R.id.food_carbs).text = 

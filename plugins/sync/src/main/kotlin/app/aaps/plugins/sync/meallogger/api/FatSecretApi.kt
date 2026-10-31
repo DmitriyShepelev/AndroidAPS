@@ -2,6 +2,7 @@ package app.aaps.plugins.sync.meallogger.api
 
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.plugins.sync.meallogger.models.FoodDataSource
 import app.aaps.plugins.sync.meallogger.models.FoodProduct
 import app.aaps.plugins.sync.meallogger.models.FoodSearchResult
 import app.aaps.plugins.sync.meallogger.models.NutritionData
@@ -65,6 +66,7 @@ class FatSecretApi @Inject constructor(
      * This is the recommended method for FatSecret API
      */
     fun setCredentials(consumerKey: String, consumerSecret: String) {
+        if (this.consumerKey == consumerKey && this.consumerSecret == consumerSecret) return
         this.consumerKey = consumerKey
         this.consumerSecret = consumerSecret
         // Default to OAuth 1.0 for new credentials
@@ -78,6 +80,7 @@ class FatSecretApi @Inject constructor(
      * Set the OAuth method to use
      */
     fun setOAuthMethod(method: OAuthMethod) {
+        if (this.oauthMethod == method) return
         this.oauthMethod = method
         if (method == OAuthMethod.OAUTH_1_0) {
             // Clear OAuth 2.0 token when switching to OAuth 1.0
@@ -92,8 +95,6 @@ class FatSecretApi @Inject constructor(
     fun getOAuthMethod(): OAuthMethod = oauthMethod
     
     override fun getDatabaseName(): String = "FatSecret"
-    
-    override fun supportsBarcodeLookup(): Boolean = true
     
     // ================== OAuth 1.0 Implementation ==================
     
@@ -492,7 +493,7 @@ class FatSecretApi @Inject constructor(
         // Parse the food_description which contains basic nutrition info
         // Format: "Per 100g - Calories: 250kcal | Fat: 10.00g | Carbs: 30.00g | Protein: 8.00g"
         val description = json.optString("food_description", "")
-        val nutrition = parseDescriptionNutrition(description)
+        val nutrition = parseDescriptionNutrition(description) ?: return null
         
         return FoodProduct(
             barcode = "fatsecret_$foodId", // Use food ID as pseudo-barcode
@@ -506,24 +507,21 @@ class FatSecretApi @Inject constructor(
             isNutritionPer100g = description.contains("Per 100g"),
             ingredients = null,
             allergens = null,
-            nutriScore = null
+            nutriScore = null,
+            dataSource = FoodDataSource.FATSECRET
         )
     }
     
     /**
-     * Parse nutrition from FatSecret description string
+     * Parse nutrition from FatSecret description string; null if any core macro is missing.
      */
-    private fun parseDescriptionNutrition(description: String): NutritionData {
-        val caloriesMatch = """Calories:\s*(\d+(?:\.\d+)?)\s*kcal""".toRegex(RegexOption.IGNORE_CASE).find(description)
-        val fatMatch = """Fat:\s*(\d+(?:\.\d+)?)\s*g""".toRegex(RegexOption.IGNORE_CASE).find(description)
-        val carbsMatch = """Carbs:\s*(\d+(?:\.\d+)?)\s*g""".toRegex(RegexOption.IGNORE_CASE).find(description)
-        val proteinMatch = """Protein:\s*(\d+(?:\.\d+)?)\s*g""".toRegex(RegexOption.IGNORE_CASE).find(description)
-        
+    private fun parseDescriptionNutrition(description: String): NutritionData? {
+        fun value(pattern: String) = pattern.toRegex(RegexOption.IGNORE_CASE).find(description)?.groupValues?.get(1)?.toDoubleOrNull()
         return NutritionData(
-            calories = caloriesMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0,
-            carbohydrate = carbsMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0,
-            protein = proteinMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0,
-            totalFat = fatMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+            calories = value("""Calories:\s*(\d+(?:\.\d+)?)\s*kcal""") ?: return null,
+            carbohydrate = value("""Carbs:\s*(\d+(?:\.\d+)?)\s*g""") ?: return null,
+            protein = value("""Protein:\s*(\d+(?:\.\d+)?)\s*g""") ?: return null,
+            totalFat = value("""Fat:\s*(\d+(?:\.\d+)?)\s*g""") ?: return null
         )
     }
     
@@ -598,7 +596,8 @@ class FatSecretApi @Inject constructor(
             isNutritionPer100g = false,
             ingredients = null,
             allergens = null,
-            nutriScore = null
+            nutriScore = null,
+            dataSource = FoodDataSource.FATSECRET
         )
     }
     

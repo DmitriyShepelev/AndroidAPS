@@ -31,3 +31,26 @@ the file before sharing it: it contains sensitive health data. Exports are manua
 keep a copy outside the phone if you need protection against phone loss.
 Favorite foods, meal templates, and the five-item recent shortcut still use
 existing AAPS preferences, which may follow the app's Android backup settings.
+
+## Food search
+
+There is no database selector. Each search runs in parallel against:
+
+- **Your saved foods**: custom and favorite foods containing every query word, ranked first.
+- **USDA FoodData Central**: lab-analyzed plain foods (Foundation, SR Legacy, FNDDS)
+  and US branded labels submitted by manufacturers.
+- **Open Food Facts**: crowd-sourced US packaged foods.
+- **FatSecret**: included automatically once credentials are entered in settings.
+
+The same product from different sources (matched by UPC/EAN) is merged into one result. Manufacturer
+label data takes precedence; missing fields such as fiber, serving grams, or a photo
+are filled from the other sources. Results are ranked by how well the name and brand match
+the query, with plain foods favored unless a brand is named. Each result shows its source
+and whether nutrition is per serving or per 100 g. Barcode scans query every source the
+same way.
+
+If a source fails or times out after 12 seconds, results from the others are still shown with a
+note. USDA's shared demo key allows only a few searches per hour; enter a free personal key
+from https://fdc.nal.usda.gov/api-key-signup in Meal Logger settings. Complete searches
+are cached in memory for 6 hours and barcode lookups for 24 hours. Search queries and scanned
+barcodes are sent to these services; meals and journal data are not.

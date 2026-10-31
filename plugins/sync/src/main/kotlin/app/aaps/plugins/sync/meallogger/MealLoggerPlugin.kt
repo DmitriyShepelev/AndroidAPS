@@ -30,8 +30,8 @@ import app.aaps.core.keys.DoubleKey
 import app.aaps.core.keys.IntKey
 import app.aaps.core.keys.Preferences
 import app.aaps.plugins.sync.R
-import app.aaps.plugins.sync.meallogger.api.FoodDatabase
 import app.aaps.plugins.sync.meallogger.api.FoodDatabaseProvider
+import app.aaps.plugins.sync.meallogger.api.FoodSearchMerger
 import app.aaps.plugins.sync.meallogger.api.MealLoggerBackendApi
 import app.aaps.plugins.sync.meallogger.api.MealDoseResponse
 import app.aaps.plugins.sync.meallogger.events.*
@@ -109,56 +109,31 @@ class MealLoggerPlugin @Inject constructor(
         super.onStop()
     }
     
-    // ================== Food Database Selection ==================
-    
-    /**
-     * Get the currently selected food database
-     */
-    fun getSelectedFoodDatabase(): FoodDatabase = foodDatabaseProvider.getSelectedDatabase()
-    
-    /**
-     * Set the food database to use for searches
-     */
-    fun setFoodDatabase(database: FoodDatabase) {
-        foodDatabaseProvider.setDatabase(database)
-    }
-    
-    /**
-     * Get list of available food databases
-     */
-    fun getAvailableFoodDatabases(): List<FoodDatabase> = foodDatabaseProvider.getAvailableDatabases()
-    
-    /**
-     * Get the display name of the currently selected database
-     */
-    fun getCurrentDatabaseName(): String = foodDatabaseProvider.getCurrentDatabaseName()
-    
-    /**
-     * Check if FatSecret is properly configured
-     */
-    fun isFatSecretConfigured(): Boolean = foodDatabaseProvider.isFatSecretConfigured()
-    
-    /**
-     * Save FatSecret API credentials
-     */
-    fun saveFatSecretCredentials(consumerKey: String, consumerSecret: String) {
-        foodDatabaseProvider.saveFatSecretCredentials(consumerKey, consumerSecret)
-    }
-    
     // ================== Food Search ==================
     
     /**
-     * Search for food products by name
+     * Search every food database at once, ranking your saved foods with the online results.
      */
     fun searchFood(query: String, page: Int = 1, callback: (Result<FoodSearchResult>) -> Unit) {
         scope.launch {
-            val result = foodDatabaseProvider.searchProducts(query, page, pageSize = 100)
+            val localMatches = if (page == 1) localFoodMatches(query) else emptyList()
+            val result = foodDatabaseProvider.searchProducts(query, page, localProducts = localMatches)
             withContext(Dispatchers.Main) {
                 callback(result)
                 result.onSuccess { searchResult ->
-                    rxBus.send(EventFoodSearchResults(query, searchResult.products, searchResult.totalCount, page))
+                    rxBus.send(EventFoodSearchResults(query, searchResult.products, searchResult.totalCount, page, searchResult.pageSize, searchResult.warnings))
                 }
             }
+        }
+    }
+    
+    /** Saved custom and favorite foods containing every query word, in any order. */
+    private fun localFoodMatches(query: String): List<FoodProduct> {
+        val queryTokens = FoodSearchMerger.tokens(query)
+        if (queryTokens.isEmpty()) return emptyList()
+        return (getCustomFoods() + getFavoriteFoods()).distinctBy { it.barcode }.filter { food ->
+            val foodTokens = FoodSearchMerger.tokens("${food.name} ${food.brand.orEmpty()}")
+            queryTokens.all { q -> foodTokens.any { it == q || (q.length >= 3 && it.startsWith(q)) } }
         }
     }
     
@@ -1241,6 +1216,7 @@ class MealLoggerPlugin @Inject constructor(
             food.ingredients?.let { put("ingredients", it) }
             food.allergens?.let { put("allergens", it) }
             food.nutriScore?.let { put("nutriScore", it) }
+            food.dataSource?.let { put("dataSource", it.name) }
         }
     }
     
@@ -1267,7 +1243,8 @@ class MealLoggerPlugin @Inject constructor(
                 isNutritionPer100g = json.optBoolean("isNutritionPer100g", false),
                 ingredients = json.optStringOrNull("ingredients"),
                 allergens = json.optStringOrNull("allergens"),
-                nutriScore = json.optStringOrNull("nutriScore")
+                nutriScore = json.optStringOrNull("nutriScore"),
+                dataSource = json.optStringOrNull("dataSource")?.let { name -> FoodDataSource.entries.firstOrNull { it.name == name } }
             )
         } catch (e: Exception) {
             aapsLogger.error(LTag.MEALLOGGER, "Error deserializing food product", e)

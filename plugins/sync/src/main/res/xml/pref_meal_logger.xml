@@ -46,23 +46,20 @@
     </PreferenceCategory>
 
     <PreferenceCategory
-        android:title="Food Database"
+        android:title="@string/meal_logger_food_sources_title"
         android:key="meal_logger_database_category">
 
-        <ListPreference
-            android:key="@string/key_meal_logger_food_database"
-            android:title="@string/meal_logger_food_database_title"
-            android:summary="@string/meal_logger_food_database_summary"
-            android:entries="@array/meal_logger_food_database_entries"
-            android:entryValues="@array/meal_logger_food_database_values"
-            android:defaultValue="openfoodfacts" />
-
         <Preference
-            android:key="meal_logger_openfoodfacts_info"
-            android:title="@string/meal_logger_openfoodfacts_title"
-            android:summary="@string/meal_logger_openfoodfacts_summary"
-            android:selectable="false"
-            android:dependency="@string/key_meal_logger_food_database" />
+            android:key="meal_logger_food_sources_info"
+            android:title="@string/meal_logger_food_sources_title"
+            android:summary="@string/meal_logger_food_sources_summary"
+            android:selectable="false" />
+
+        <EditTextPreference
+            android:key="@string/key_meal_logger_usda_api_key"
+            android:title="@string/meal_logger_usda_api_key_title"
+            android:summary="@string/meal_logger_usda_api_key_summary"
+            android:inputType="textPassword" />
 
     </PreferenceCategory>
 

@@ -117,8 +117,22 @@ data class FoodProduct(
     val isNutritionPer100g: Boolean = false,       // True if nutrition field is per 100g, false if per serving
     val ingredients: String? = null,
     val allergens: String? = null,
-    val nutriScore: String? = null
+    val nutriScore: String? = null,
+    val dataSource: FoodDataSource? = null
 )
+
+/**
+ * Where a food's nutrition came from. Generic sources describe a plain food rather than a packaged product.
+ */
+enum class FoodDataSource(val label: String, val isGeneric: Boolean) {
+    MY_FOODS("My foods", false),
+    USDA_FOUNDATION("USDA", true),
+    USDA_SR_LEGACY("USDA", true),
+    USDA_SURVEY("USDA", true),
+    USDA_BRANDED("USDA label", false),
+    OPEN_FOOD_FACTS("Open Food Facts", false),
+    FATSECRET("FatSecret", false)
+}
 
 /**
  * Insulin dose calculation result
@@ -174,7 +188,8 @@ data class FoodSearchResult(
     val products: List<FoodProduct>,
     val totalCount: Int,
     val page: Int,
-    val pageSize: Int
+    val pageSize: Int,
+    val warnings: List<String> = emptyList()
 )
 
 /**

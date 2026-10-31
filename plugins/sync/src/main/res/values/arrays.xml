@@ -6,17 +6,6 @@
         <item>oz</item>
     </string-array>
     
-    <!-- Food Database Selection -->
-    <string-array name="meal_logger_food_database_entries">
-        <item>Open Food Facts (Free, no API key)</item>
-        <item>FatSecret (Requires API key)</item>
-    </string-array>
-    
-    <string-array name="meal_logger_food_database_values">
-        <item>openfoodfacts</item>
-        <item>fatsecret</item>
-    </string-array>
-    
     <!-- FatSecret OAuth Method Selection -->
     <string-array name="meal_logger_fatsecret_oauth_method_entries">
         <item>OAuth 1.0 (Recommended - HMAC-SHA1)</item>

@@ -4,8 +4,7 @@ import app.aaps.plugins.sync.meallogger.models.FoodProduct
 import app.aaps.plugins.sync.meallogger.models.FoodSearchResult
 
 /**
- * Common interface for food database APIs
- * Allows switching between different food databases (OpenFoodFacts, FatSecret, etc.)
+ * Common interface for food database APIs. Searches combine every available implementation.
  */
 interface FoodDatabaseApi {
     
@@ -33,23 +32,4 @@ interface FoodDatabaseApi {
      * Get the display name of this food database
      */
     fun getDatabaseName(): String
-    
-    /**
-     * Check if this database supports barcode lookup
-     */
-    fun supportsBarcodeLookup(): Boolean = true
-}
-
-/**
- * Enum representing available food databases
- */
-enum class FoodDatabase(val displayName: String, val key: String) {
-    OPEN_FOOD_FACTS("Open Food Facts", "openfoodfacts"),
-    FAT_SECRET("FatSecret", "fatsecret");
-    
-    companion object {
-        fun fromKey(key: String): FoodDatabase {
-            return entries.find { it.key == key } ?: OPEN_FOOD_FACTS
-        }
-    }
 }

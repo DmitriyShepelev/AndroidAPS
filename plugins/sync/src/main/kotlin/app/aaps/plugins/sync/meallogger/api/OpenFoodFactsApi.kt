@@ -1,5 +1,6 @@
 package app.aaps.plugins.sync.meallogger.api
 
+import app.aaps.plugins.sync.meallogger.models.FoodDataSource
 import app.aaps.plugins.sync.meallogger.models.FoodProduct
 import app.aaps.plugins.sync.meallogger.models.FoodSearchResult
 import app.aaps.plugins.sync.meallogger.models.NutritionData
@@ -13,23 +14,21 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Open Food Facts API client for food database access
+ * Open Food Facts API client: free, crowd-sourced packaged foods with broad barcode coverage.
  * https://world.openfoodfacts.org/
- * 
- * This is the best free, open-source food database with excellent US coverage
- * and barcode scanning support.
  */
 @Singleton
 class OpenFoodFactsApi @Inject constructor() : FoodDatabaseApi {
     
     override fun getDatabaseName(): String = "Open Food Facts"
     
-    override fun supportsBarcodeLookup(): Boolean = true
-    
     companion object {
         private const val BASE_URL = "https://world.openfoodfacts.org"
         private const val USER_AGENT = "AndroidAPS MealLogger - https://github.com/nightscout/AndroidAPS"
-        private const val TIMEOUT_MS = 15000
+        private const val TIMEOUT_MS = 10000
+        private const val RETRY_DELAY_MS = 700L
+        private const val FIELDS = "code,product_name,product_name_en,brands,serving_size,serving_quantity,nutriments," +
+            "image_front_url,image_url,ingredients_text,allergens,nutriscore_grade,serving_quantity_unit"
     }
     
     /**
@@ -52,22 +51,16 @@ class OpenFoodFactsApi @Inject constructor() : FoodDatabaseApi {
     ): Result<FoodSearchResult> = withContext(Dispatchers.IO) {
         try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
-            val url = "$BASE_URL/cgi/search.pl?search_terms=$encodedQuery&search_simple=1&action=process&json=1&page=$page&page_size=$pageSize&countries_tags_en=$countryFilter"
+            val encodedCountry = URLEncoder.encode(countryFilter, "UTF-8")
+            val url = "$BASE_URL/cgi/search.pl?search_terms=$encodedQuery&search_simple=1&action=process&json=1" +
+                "&page=$page&page_size=$pageSize&fields=$FIELDS" +
+                "&tagtype_0=countries&tag_contains_0=contains&tag_0=$encodedCountry"
             
-            val connection = URL(url).openConnection() as HttpURLConnection
-            connection.apply {
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", USER_AGENT)
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-            }
-            
-            val responseCode = connection.responseCode
-            if (responseCode != HttpURLConnection.HTTP_OK) {
+            val (responseCode, response) = fetch(url)
+            if (responseCode != HttpURLConnection.HTTP_OK || response == null) {
                 return@withContext Result.failure(Exception("HTTP error: $responseCode"))
             }
             
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(response)
             
             val products = mutableListOf<FoodProduct>()
@@ -93,22 +86,13 @@ class OpenFoodFactsApi @Inject constructor() : FoodDatabaseApi {
      */
     override suspend fun getProductByBarcode(barcode: String): Result<FoodProduct> = withContext(Dispatchers.IO) {
         try {
-            val url = "$BASE_URL/api/v2/product/$barcode.json"
+            val url = "$BASE_URL/api/v2/product/${URLEncoder.encode(barcode.trim(), "UTF-8")}.json?fields=$FIELDS"
             
-            val connection = URL(url).openConnection() as HttpURLConnection
-            connection.apply {
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", USER_AGENT)
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-            }
-            
-            val responseCode = connection.responseCode
-            if (responseCode != HttpURLConnection.HTTP_OK) {
+            val (responseCode, response) = fetch(url)
+            if (responseCode != HttpURLConnection.HTTP_OK || response == null) {
                 return@withContext Result.failure(Exception("Product not found (HTTP $responseCode)"))
             }
             
-            val response = connection.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(response)
             
             val status = json.optInt("status", 0)
@@ -128,10 +112,31 @@ class OpenFoodFactsApi @Inject constructor() : FoodDatabaseApi {
         }
     }
     
+    /** GET with one quick retry when Open Food Facts' gateway is briefly overloaded. */
+    private fun fetch(url: String): Pair<Int, String?> {
+        repeat(2) { attempt ->
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", USER_AGENT)
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+            }
+            try {
+                val code = connection.responseCode
+                if (code == HttpURLConnection.HTTP_OK) return code to connection.inputStream.bufferedReader().use { it.readText() }
+                if (attempt == 1 || code !in setOf(502, 503, 504)) return code to null
+            } finally {
+                connection.disconnect()
+            }
+            Thread.sleep(RETRY_DELAY_MS)
+        }
+        return -1 to null
+    }
+    
     /**
      * Parse product JSON to FoodProduct model
      */
-    private fun parseProduct(json: JSONObject): FoodProduct? {
+    internal fun parseProduct(json: JSONObject): FoodProduct? {
         val barcode = json.optString("code", json.optString("_id", ""))
         if (barcode.isEmpty()) return null
         
@@ -141,51 +146,58 @@ class OpenFoodFactsApi @Inject constructor() : FoodDatabaseApi {
         
         val nutriments = json.optJSONObject("nutriments") ?: return null
         
-        // Get per-serving values if available, otherwise use per 100g
-        val servingSize = json.optString("serving_size", "").takeIf { it.isNotEmpty() }
-        val hasServingData = nutriments.has("energy-kcal_serving") || nutriments.has("carbohydrates_serving")
-        
-        // Always parse per-100g values for gram calculations
-        val nutritionPer100g = NutritionData(
-            calories = nutriments.optDouble("energy-kcal_100g", nutriments.optDouble("energy_100g", 0.0) / 4.184),
-            carbohydrate = nutriments.optDouble("carbohydrates_100g", 0.0),
-            protein = nutriments.optDouble("proteins_100g", 0.0),
-            totalFat = nutriments.optDouble("fat_100g", 0.0),
-            fiber = nutriments.optDouble("fiber_100g").takeIf { !it.isNaN() },
-            sugar = nutriments.optDouble("sugars_100g").takeIf { !it.isNaN() },
-            sodium = nutriments.optDouble("sodium_100g").takeIf { !it.isNaN() }?.times(1000),
-            saturatedFat = nutriments.optDouble("saturated-fat_100g").takeIf { !it.isNaN() },
-            transFat = nutriments.optDouble("trans-fat_100g").takeIf { !it.isNaN() },
-            cholesterol = nutriments.optDouble("cholesterol_100g").takeIf { !it.isNaN() }?.times(1000),
-            potassium = nutriments.optDouble("potassium_100g").takeIf { !it.isNaN() }?.times(1000),
-            vitaminA = nutriments.optDouble("vitamin-a_100g").takeIf { !it.isNaN() },
-            vitaminC = nutriments.optDouble("vitamin-c_100g").takeIf { !it.isNaN() },
-            calcium = nutriments.optDouble("calcium_100g").takeIf { !it.isNaN() }?.times(1000),
-            iron = nutriments.optDouble("iron_100g").takeIf { !it.isNaN() }?.times(1000)
-        )
-        
-        // Use per-serving values as primary nutrition if available
-        val nutrition = if (hasServingData) {
-            NutritionData(
-                calories = nutriments.optDouble("energy-kcal_serving", nutriments.optDouble("energy_serving", 0.0) / 4.184),
-                carbohydrate = nutriments.optDouble("carbohydrates_serving", 0.0),
-                protein = nutriments.optDouble("proteins_serving", 0.0),
-                totalFat = nutriments.optDouble("fat_serving", 0.0),
-                fiber = nutriments.optDouble("fiber_serving").takeIf { !it.isNaN() },
-                sugar = nutriments.optDouble("sugars_serving").takeIf { !it.isNaN() },
-                sodium = nutriments.optDouble("sodium_serving").takeIf { !it.isNaN() }?.times(1000), // Convert g to mg
-                saturatedFat = nutriments.optDouble("saturated-fat_serving").takeIf { !it.isNaN() },
-                transFat = nutriments.optDouble("trans-fat_serving").takeIf { !it.isNaN() },
-                cholesterol = nutriments.optDouble("cholesterol_serving").takeIf { !it.isNaN() }?.times(1000),
-                potassium = nutriments.optDouble("potassium_serving").takeIf { !it.isNaN() }?.times(1000),
-                vitaminA = nutriments.optDouble("vitamin-a_serving").takeIf { !it.isNaN() },
-                vitaminC = nutriments.optDouble("vitamin-c_serving").takeIf { !it.isNaN() },
-                calcium = nutriments.optDouble("calcium_serving").takeIf { !it.isNaN() }?.times(1000),
-                iron = nutriments.optDouble("iron_serving").takeIf { !it.isNaN() }?.times(1000)
+        // Each basis is used only if it has every core macro; a missing value must not become 0 g.
+        fun basis(suffix: String): NutritionData? {
+            fun v(name: String) = nutriments.optDouble("${name}_$suffix").takeIf { !it.isNaN() }
+            return NutritionData(
+                calories = v("energy-kcal") ?: v("energy")?.div(4.184) ?: return null,
+                carbohydrate = v("carbohydrates") ?: return null,
+                protein = v("proteins") ?: return null,
+                totalFat = v("fat") ?: return null,
+                fiber = v("fiber"),
+                sugar = v("sugars"),
+                sodium = v("sodium")?.times(1000),
+                saturatedFat = v("saturated-fat"),
+                transFat = v("trans-fat"),
+                cholesterol = v("cholesterol")?.times(1000),
+                potassium = v("potassium")?.times(1000),
+                vitaminA = v("vitamin-a"),
+                vitaminC = v("vitamin-c"),
+                calcium = v("calcium")?.times(1000),
+                iron = v("iron")?.times(1000)
             )
-        } else {
-            // Use per 100g values as primary nutrition
-            nutritionPer100g
+        }
+        val per100 = basis("100g")
+        val perServing = basis("serving")
+        if (per100 == null && perServing == null) return null
+        
+        // Liquids are reported per 100 mL; without a density their weight is unknown.
+        val servingSize = json.optString("serving_size", "").takeIf { it.isNotEmpty() }
+        val servingUnit = json.optString("serving_quantity_unit", "").lowercase()
+        val isLiquid = servingUnit in setOf("ml", "l", "cl") ||
+            (servingUnit.isEmpty() && servingSize != null && Regex("""\d\s*(ml|cl|l|fl)\b""", RegexOption.IGNORE_CASE).containsMatchIn(servingSize) &&
+                parseServingSizeGrams(servingSize) == null)
+        val servingGrams = when {
+            isLiquid -> null
+            servingUnit == "g" -> json.optDouble("serving_quantity").takeIf { !it.isNaN() && it > 0 }
+            else -> null
+        } ?: if (isLiquid) null else parseServingSizeGrams(servingSize)
+        val per100g = if (isLiquid) null else per100
+        
+        var label = servingSize
+        var grams = servingGrams
+        var isPer100g = false
+        val nutrition = when {
+            perServing != null -> perServing
+            per100g != null && servingGrams != null -> FoodSearchMerger.scale(per100g, servingGrams / 100.0)
+            per100g != null -> {
+                label = "100 g"; grams = 100.0; isPer100g = true
+                per100g
+            }
+            else -> {
+                label = "100 ml"; grams = null
+                per100!!
+            }
         }
         
         return FoodProduct(
@@ -194,37 +206,26 @@ class OpenFoodFactsApi @Inject constructor() : FoodDatabaseApi {
             brand = json.optString("brands", "").takeIf { it.isNotEmpty() },
             imageUrl = json.optString("image_front_url", "").takeIf { it.isNotEmpty() }
                 ?: json.optString("image_url", "").takeIf { it.isNotEmpty() },
-            servingSize = servingSize,
-            servingSizeGrams = parseServingSizeGrams(servingSize),
+            servingSize = label,
+            servingSizeGrams = grams,
             nutrition = nutrition,
-            nutritionPer100g = nutritionPer100g,
-            isNutritionPer100g = !hasServingData,
+            nutritionPer100g = per100g,
+            isNutritionPer100g = isPer100g,
             ingredients = json.optString("ingredients_text", "").takeIf { it.isNotEmpty() },
             allergens = json.optString("allergens", "").takeIf { it.isNotEmpty() },
-            nutriScore = json.optString("nutriscore_grade", "").takeIf { it.isNotEmpty() }
+            nutriScore = json.optString("nutriscore_grade", "").takeIf { it.isNotEmpty() },
+            dataSource = FoodDataSource.OPEN_FOOD_FACTS
         )
     }
     
     /**
-     * Parse serving size string to grams
+     * Parse a serving weight in grams; volume units (ml, cup, tbsp) have no reliable weight and return null.
      */
     private fun parseServingSizeGrams(servingSize: String?): Double? {
         if (servingSize.isNullOrBlank()) return null
-        
-        // Try to extract numeric value and unit
-        val regex = """(\d+(?:\.\d+)?)\s*(g|ml|oz|cup|tbsp|tsp)?""".toRegex(RegexOption.IGNORE_CASE)
-        val match = regex.find(servingSize) ?: return null
-        
-        val value = match.groupValues[1].toDoubleOrNull() ?: return null
-        val unit = match.groupValues.getOrNull(2)?.lowercase() ?: "g"
-        
-        return when (unit) {
-            "g", "ml" -> value
-            "oz" -> value * 28.35
-            "cup" -> value * 236.59
-            "tbsp" -> value * 14.79
-            "tsp" -> value * 4.93
-            else -> value
-        }
+        val regex = """(\d+(?:\.\d+)?)\s*(g|oz)\b""".toRegex(RegexOption.IGNORE_CASE)
+        val match = regex.findAll(servingSize).lastOrNull() ?: return null
+        val value = match.groupValues[1].toDoubleOrNull()?.takeIf { it > 0 } ?: return null
+        return if (match.groupValues[2].equals("oz", ignoreCase = true)) value * 28.3495 else value
     }
 }

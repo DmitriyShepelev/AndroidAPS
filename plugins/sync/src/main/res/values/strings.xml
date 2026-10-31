@@ -536,19 +536,19 @@
     <string name="meal_logger_custom_foods">Custom Foods</string>
     <string name="meal_logger_edit_custom_food">Edit Custom Food</string>
 
-    <!-- Food Database Selection -->
-    <string name="key_meal_logger_food_database" translatable="false">meal_logger_food_database</string>
+    <!-- Food search sources -->
+    <string name="key_meal_logger_usda_api_key" translatable="false">meal_logger_usda_api_key</string>
     <string name="key_meal_logger_fatsecret_consumer_key" translatable="false">meal_logger_fatsecret_consumer_key</string>
     <string name="key_meal_logger_fatsecret_consumer_secret" translatable="false">meal_logger_fatsecret_consumer_secret</string>
     <string name="key_meal_logger_fatsecret_oauth_method" translatable="false">meal_logger_fatsecret_oauth_method</string>
     
-    <string name="meal_logger_food_database_title">Food Database</string>
-    <string name="meal_logger_food_database_summary">Select which food database to use for searches</string>
+    <string name="meal_logger_food_sources_title">Food search sources</string>
+    <string name="meal_logger_food_sources_summary">Every search combines your saved foods, USDA FoodData Central, Open Food Facts, and FatSecret when its credentials are set. Duplicates are merged and the best matches are listed first.</string>
+    <string name="meal_logger_usda_api_key_title">USDA API key (optional)</string>
+    <string name="meal_logger_usda_api_key_summary">Without a key, USDA allows only a few searches per hour. Get a free key at fdc.nal.usda.gov/api-key-signup and paste it here.</string>
+    <string name="meal_logger_search_partial">%1$s\nSome sources were unavailable:\n%2$s</string>
     
-    <string name="meal_logger_openfoodfacts_title">Open Food Facts</string>
-    <string name="meal_logger_openfoodfacts_summary">Free, open-source food database with excellent barcode coverage. No API key required.</string>
-    
-    <string name="meal_logger_fatsecret_category">FatSecret Settings</string>
+    <string name="meal_logger_fatsecret_category">FatSecret (optional)</string>
     <string name="meal_logger_fatsecret_title">FatSecret</string>
     <string name="meal_logger_fatsecret_summary">Popular food database with comprehensive nutritional info. Requires free API credentials.</string>
     <string name="meal_logger_fatsecret_oauth_method_title">Authentication Method</string>

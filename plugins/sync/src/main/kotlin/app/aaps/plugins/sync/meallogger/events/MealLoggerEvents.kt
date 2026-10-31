@@ -66,7 +66,8 @@ class EventFoodSearchResults(
     val results: List<FoodProduct>,
     val totalCount: Int,
     val page: Int = 1,
-    val pageSize: Int = 20
+    val pageSize: Int = 20,
+    val warnings: List<String> = emptyList()
 ) : Event()
 
 /**
