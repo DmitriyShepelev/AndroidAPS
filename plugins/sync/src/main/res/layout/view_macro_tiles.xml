@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Four equal macro tiles; each tile's content description is set in code with full words. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:baselineAligned="false"
+    android:orientation="horizontal">
+
+    <LinearLayout
+        android:id="@+id/tile_kcal"
+        style="@style/MealLoggerMacroTile"
+        android:layout_marginEnd="4dp">
+
+        <TextView
+            android:id="@+id/tile_kcal_value"
+            style="@style/MealLoggerMacroTileValue" />
+
+        <TextView
+            style="@style/MealLoggerMacroTileLabel"
+            android:text="@string/meal_logger_tile_kcal" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tile_carbs"
+        style="@style/MealLoggerMacroTile"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp">
+
+        <TextView
+            android:id="@+id/tile_carbs_value"
+            style="@style/MealLoggerMacroTileValue" />
+
+        <TextView
+            style="@style/MealLoggerMacroTileLabel"
+            android:text="@string/meal_logger_tile_carbs" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tile_protein"
+        style="@style/MealLoggerMacroTile"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp">
+
+        <TextView
+            android:id="@+id/tile_protein_value"
+            style="@style/MealLoggerMacroTileValue" />
+
+        <TextView
+            style="@style/MealLoggerMacroTileLabel"
+            android:text="@string/meal_logger_tile_protein" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tile_fat"
+        style="@style/MealLoggerMacroTile"
+        android:layout_marginStart="4dp">
+
+        <TextView
+            android:id="@+id/tile_fat_value"
+            style="@style/MealLoggerMacroTileValue" />
+
+        <TextView
+            style="@style/MealLoggerMacroTileLabel"
+            android:text="@string/meal_logger_tile_fat" />
+    </LinearLayout>
+
+</LinearLayout>

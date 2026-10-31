@@ -1,39 +1,101 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout 
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground">
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scroll_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true">
 
         <LinearLayout
+            android:id="@+id/content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="24dp">
 
-            <!-- Status Bar -->
+            <!-- Journal actions -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/journal_chips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:chipSpacingHorizontal="8dp"
+                    app:singleLine="true">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/journal_injection_button"
+                        style="@style/MealLoggerActionChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/meal_logger_record_injection"
+                        android:text="@string/meal_logger_chip_injection"
+                        app:chipIcon="@drawable/ic_bolus" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/journal_workout_button"
+                        style="@style/MealLoggerActionChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/meal_logger_record_workout"
+                        android:text="@string/meal_logger_chip_workout"
+                        app:chipIcon="@drawable/ic_cp_exercise_24dp" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/journal_checkin_button"
+                        style="@style/MealLoggerActionChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/meal_logger_record_checkin"
+                        android:text="@string/meal_logger_chip_checkin"
+                        app:chipIcon="@drawable/ic_cp_note_24dp" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/journal_history_button"
+                        style="@style/MealLoggerActionChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/meal_logger_history_description"
+                        android:text="@string/meal_logger_history"
+                        app:chipIcon="@drawable/ic_ml_history" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/journal_export_button"
+                        style="@style/MealLoggerActionChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/meal_logger_export_description"
+                        android:text="@string/meal_logger_export"
+                        app:chipIcon="@drawable/ic_export_settings_24dp" />
+
+                </com.google.android.material.chip.ChipGroup>
+            </HorizontalScrollView>
+
             <TextView
-                android:id="@+id/status_text"
+                android:id="@+id/journal_backup_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/meal_logger_ready"
-                android:textColor="?attr/colorPrimary"
-                android:textSize="14sp"
-                android:padding="8dp"
-                android:background="@drawable/status_background"
-                android:layout_marginBottom="16dp" />
+                android:layout_marginStart="4dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/meal_logger_no_backup"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
 
+            <!-- Search -->
             <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                app:cardCornerRadius="8dp">
+                android:id="@+id/search_section"
+                style="@style/MealLoggerSectionCard">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -41,227 +103,141 @@
                     android:orientation="vertical"
                     android:padding="12dp">
 
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_local_journal"
-                        android:textStyle="bold"
-                        android:textSize="18sp" />
-
-                    <TextView
-                        android:id="@+id/journal_backup_status"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_no_backup"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/journal_injection_button"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_record_injection" />
-
-                    <Button
-                        android:id="@+id/journal_workout_button"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_record_workout" />
-
-                    <Button
-                        android:id="@+id/journal_checkin_button"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_record_checkin" />
-
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-
-                        <Button
-                            android:id="@+id/journal_history_button"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/meal_logger_history" />
-
-                        <Button
-                            android:id="@+id/journal_export_button"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/meal_logger_export" />
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Search Section -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
                         android:orientation="horizontal">
 
                         <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/search_input_layout"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:hint="@string/meal_logger_search_hint"
-                            app:endIconMode="clear_text"
                             app:endIconContentDescription="@string/meal_logger_clear_search"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense">
+                            app:endIconMode="clear_text"
+                            app:startIconDrawable="@drawable/ic_ml_search">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/search_input"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:inputType="text"
-                                android:imeOptions="actionSearch" />
+                                android:imeOptions="actionSearch"
+                                android:inputType="text" />
 
                         </com.google.android.material.textfield.TextInputLayout>
 
                         <Button
                             android:id="@+id/search_button"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
-                            android:text="@string/meal_logger_search"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+                            android:contentDescription="@string/meal_logger_search_databases"
+                            android:minHeight="48dp"
+                            android:text="@string/meal_logger_search" />
 
                     </LinearLayout>
 
-                    <LinearLayout
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/search_action_chips"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginTop="8dp">
+                        android:layout_marginTop="4dp"
+                        app:chipSpacingHorizontal="8dp"
+                        app:chipSpacingVertical="0dp">
 
-                        <Button
+                        <com.google.android.material.chip.Chip
                             android:id="@+id/scan_barcode_button"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="4dp"
+                            style="@style/MealLoggerActionChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
                             android:text="@string/meal_logger_scan_barcode"
-                            style="@style/Widget.MaterialComponents.Button" />
+                            app:chipIcon="@drawable/ic_ml_barcode" />
 
-                        <Button
+                        <com.google.android.material.chip.Chip
                             android:id="@+id/create_custom_food_button"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:layout_marginStart="4dp"
-                            android:layout_marginEnd="4dp"
+                            style="@style/MealLoggerActionChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="@string/meal_logger_create_custom_food_description"
                             android:text="@string/meal_logger_create_custom_food_short"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+                            app:chipIcon="@drawable/ic_ml_add" />
 
-                        <Button
+                        <com.google.android.material.chip.Chip
                             android:id="@+id/quick_glucose_button"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:layout_marginStart="4dp"
+                            style="@style/MealLoggerActionChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:contentDescription="@string/meal_logger_quick_glucose_description"
                             android:text="@string/meal_logger_quick_glucose"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+                            app:chipIcon="@drawable/ic_cp_bolus_carbs" />
 
-                    </LinearLayout>
+                    </com.google.android.material.chip.ChipGroup>
 
-                    <ProgressBar
+                    <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/search_progress_bar"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="center"
+                        android:layout_marginTop="4dp"
+                        android:indeterminate="true"
                         android:visibility="gone" />
 
                 </LinearLayout>
-
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Search Results Section -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/search_results_section"
+            <!-- Status: hidden unless there is something to say -->
+            <TextView
+                android:id="@+id/status_text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp">
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_marginBottom="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:visibility="gone" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_search_results"
-                        android:textStyle="bold"
-                        android:textSize="16sp"
-                        android:layout_marginBottom="8dp" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/search_results_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="200dp"
-                        android:nestedScrollingEnabled="true" />
-
-                </LinearLayout>
-
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Food Details Section -->
+            <!-- Selected food -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/food_details_section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp">
+                style="@style/MealLoggerSectionCard"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingStart="16dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="16dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
                         <TextView
                             android:id="@+id/food_name_text"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:textStyle="bold"
-                            android:textSize="18sp"
-                            android:textColor="?android:attr/textColorPrimary" />
+                            android:accessibilityHeading="true"
+                            android:textAppearance="?attr/textAppearanceTitleMedium"
+                            android:textColor="?attr/colorOnSurface" />
 
                         <ImageButton
                             android:id="@+id/food_detail_favorite_button"
                             android:layout_width="48dp"
                             android:layout_height="48dp"
                             android:background="?attr/selectableItemBackgroundBorderless"
-                            android:src="@drawable/ic_favorite_outline"
-                            android:contentDescription="@string/meal_logger_toggle_favorite" />
+                            android:contentDescription="@string/meal_logger_toggle_favorite"
+                            android:src="@drawable/ic_favorite_outline" />
 
                     </LinearLayout>
 
@@ -269,101 +245,75 @@
                         android:id="@+id/food_brand_text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textSize="14sp"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:layout_marginBottom="8dp" />
+                        android:layout_marginEnd="8dp"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <TextView
                         android:id="@+id/serving_info_text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textSize="12sp"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:layout_marginBottom="8dp" />
+                        android:layout_marginEnd="8dp"
+                        android:layout_marginBottom="12dp"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
-                    <!-- Nutrition Grid -->
-                    <GridLayout
+                    <include
+                        android:id="@+id/food_macro_tiles"
+                        layout="@layout/view_macro_tiles"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:columnCount="2"
-                        android:rowCount="4"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginEnd="8dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginEnd="8dp"
+                        android:orientation="horizontal">
 
                         <TextView
-                            android:id="@+id/calories_text"
-                            android:layout_width="0dp"
+                            android:id="@+id/net_carbs_text"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_columnWeight="1"
-                            android:padding="4dp"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/carbsText"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_columnWeight="1"
-                            android:padding="4dp"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/protein_text"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_columnWeight="1"
-                            android:padding="4dp"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/fat_text"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_columnWeight="1"
-                            android:padding="4dp"
-                            android:textSize="14sp" />
+                            android:layout_marginEnd="12dp"
+                            android:textAppearance="?attr/textAppearanceLabelLarge"
+                            android:textColor="?attr/colorPrimary" />
 
                         <TextView
                             android:id="@+id/fiber_text"
-                            android:layout_width="0dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_columnWeight="1"
-                            android:padding="4dp"
-                            android:textSize="14sp"
+                            android:layout_marginEnd="12dp"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
                             android:visibility="gone" />
 
                         <TextView
                             android:id="@+id/sugar_text"
-                            android:layout_width="0dp"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_columnWeight="1"
-                            android:padding="4dp"
-                            android:textSize="14sp"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="?attr/colorOnSurfaceVariant"
                             android:visibility="gone" />
 
-                    </GridLayout>
+                    </LinearLayout>
 
-                    <!-- Net Carbs (important for dosing) -->
-                    <TextView
-                        android:id="@+id/net_carbs_text"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textStyle="bold"
-                        android:textColor="?attr/colorPrimary"
-                        android:textSize="16sp"
-                        android:layout_marginBottom="12dp" />
-
-                    <!-- Serving Size Input -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginTop="12dp"
+                        android:layout_marginEnd="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
                         <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/serving_size_layout"
+                            style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:hint="@string/meal_logger_quantity"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense">
+                            android:hint="@string/meal_logger_quantity">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/serving_size_input"
@@ -374,143 +324,143 @@
 
                         </com.google.android.material.textfield.TextInputLayout>
 
-                        <Spinner
-                            android:id="@+id/quantity_unit_spinner"
+                        <FrameLayout
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="48dp"
                             android:layout_marginStart="8dp"
-                            android:entries="@array/meal_logger_quantity_units"
-                            android:minWidth="100dp" />
+                            android:layout_marginTop="4dp"
+                            android:background="@drawable/ml_outline_field"
+                            android:padding="1dp">
+
+                            <Spinner
+                                android:id="@+id/quantity_unit_spinner"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:contentDescription="@string/meal_logger_quantity_unit"
+                                android:entries="@array/meal_logger_quantity_units"
+                                android:minWidth="120dp" />
+
+                        </FrameLayout>
 
                     </LinearLayout>
 
-                    <!-- Suggested Dose for single food item -->
+                    <!-- Legacy dose estimate; shown only when its preference is enabled -->
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/food_dose_section"
+                        style="@style/Widget.Material3.CardView.Outlined"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="8dp"
-                        android:visibility="gone"
-                        app:cardElevation="1dp"
-                        app:cardCornerRadius="4dp"
-                        app:cardBackgroundColor="?attr/colorSurfaceVariant">
+                        android:layout_marginTop="12dp"
+                        android:layout_marginEnd="8dp"
+                        android:visibility="gone">
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:padding="8dp">
+                            android:padding="12dp">
 
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:layout_marginBottom="4dp"
                                 android:text="@string/meal_logger_suggested_dose"
-                                android:textStyle="bold"
-                                android:textSize="12sp"
-                                android:layout_marginBottom="4dp" />
+                                android:textAppearance="?attr/textAppearanceLabelLarge" />
 
                             <TextView
                                 android:id="@+id/food_dose_option_a"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textSize="12sp"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
                                 android:textColor="?attr/colorPrimary" />
 
                             <TextView
                                 android:id="@+id/food_dose_option_b"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textSize="12sp"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
                                 android:textColor="?attr/colorSecondary" />
 
-                            <!-- Correction dose info -->
                             <TextView
                                 android:id="@+id/food_dose_correction"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textSize="11sp"
                                 android:layout_marginTop="4dp"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
                                 android:visibility="gone" />
 
                             <TextView
                                 android:id="@+id/food_dose_bg_info"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textSize="10sp"
-                                android:textColor="@android:color/darker_gray"
+                                android:textAppearance="?attr/textAppearanceLabelSmall"
+                                android:textColor="?attr/colorOnSurfaceVariant"
                                 android:visibility="gone" />
 
                         </LinearLayout>
-
                     </com.google.android.material.card.MaterialCardView>
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginEnd="8dp"
                         android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/add_to_meal_button"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:layout_marginEnd="4dp"
-                            android:text="@string/meal_logger_add_to_meal"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+                            android:layout_weight="1"
+                            android:text="@string/meal_logger_add_to_meal" />
 
                         <Button
                             android:id="@+id/log_food_button"
+                            style="@style/Widget.Material3.Button"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:layout_marginStart="4dp"
-                            android:text="@string/meal_logger_log_meal"
-                            style="@style/Widget.MaterialComponents.Button" />
+                            android:layout_weight="1"
+                            android:text="@string/meal_logger_log_food" />
 
                     </LinearLayout>
-
                 </LinearLayout>
-
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Meal Composition Section -->
+            <!-- Meal being built -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/meal_composition_section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp"
-                app:strokeColor="?attr/colorPrimary"
-                app:strokeWidth="1dp">
+                style="@style/MealLoggerSectionCard"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingTop="16dp"
+                    android:paddingBottom="12dp">
 
                     <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_current_meal"
-                        android:textStyle="bold"
-                        android:textSize="16sp"
-                        android:layout_marginBottom="8dp" />
+                        style="@style/MealLoggerSectionTitle"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginBottom="8dp"
+                        android:text="@string/meal_logger_current_meal" />
 
                     <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="@string/meal_logger_meal_name_hint"
-                        android:layout_marginBottom="8dp"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense">
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="16dp"
+                        android:hint="@string/meal_logger_meal_name_hint">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/meal_name_input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="text" />
+                            android:inputType="textCapSentences" />
 
                     </com.google.android.material.textfield.TextInputLayout>
 
@@ -518,187 +468,145 @@
                         android:id="@+id/meal_components_recycler"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:nestedScrollingEnabled="false"
-                        android:layout_marginBottom="8dp" />
+                        android:layout_marginTop="4dp"
+                        android:nestedScrollingEnabled="false" />
 
-                    <!-- Meal Totals and Estimated Dose Side by Side -->
-                    <LinearLayout
+                    <include
+                        android:id="@+id/meal_macro_tiles"
+                        layout="@layout/view_macro_tiles"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginEnd="16dp" />
 
-                        <!-- Meal Totals -->
+                    <TextView
+                        android:id="@+id/meal_total_net_carbs"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="8dp"
+                        android:textAppearance="?attr/textAppearanceLabelLarge"
+                        android:textColor="?attr/colorPrimary" />
+
+                    <!-- Legacy dose estimate; shown only when its preference is enabled -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/meal_dose_section"
+                        style="@style/Widget.Material3.CardView.Outlined"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginEnd="16dp"
+                        android:visibility="gone">
+
                         <LinearLayout
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
                             android:orientation="vertical"
-                            android:background="@drawable/totals_background"
-                            android:padding="8dp"
-                            android:layout_marginEnd="4dp">
+                            android:padding="12dp">
 
                             <TextView
-                                android:id="@+id/meal_total_calories"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textStyle="bold" />
+                                android:layout_marginBottom="4dp"
+                                android:text="@string/meal_logger_suggested_dose"
+                                android:textAppearance="?attr/textAppearanceLabelLarge" />
 
                             <TextView
-                                android:id="@+id/meal_total_carbs"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-
-                            <TextView
-                                android:id="@+id/meal_total_net_carbs"
+                                android:id="@+id/meal_dose_option_a"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textStyle="bold"
-                                android:textColor="@android:color/white" />
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?attr/colorPrimary" />
 
                             <TextView
-                                android:id="@+id/meal_total_protein"
+                                android:id="@+id/meal_dose_option_b"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
+                                android:layout_height="wrap_content"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?attr/colorSecondary" />
 
                             <TextView
-                                android:id="@+id/meal_total_fat"
+                                android:id="@+id/meal_dose_correction"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/meal_dose_bg_info"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textAppearance="?attr/textAppearanceLabelSmall"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:visibility="gone" />
 
                         </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
 
-                        <!-- Estimated Dose for composed meal -->
-                        <com.google.android.material.card.MaterialCardView
-                            android:id="@+id/meal_dose_section"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="4dp"
-                            android:visibility="gone"
-                            app:cardElevation="1dp"
-                            app:cardCornerRadius="4dp"
-                            app:cardBackgroundColor="?attr/colorSurfaceVariant">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:padding="8dp">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/meal_logger_suggested_dose"
-                                    android:textStyle="bold"
-                                    android:textSize="12sp"
-                                    android:layout_marginBottom="4dp" />
-
-                                <TextView
-                                    android:id="@+id/meal_dose_option_a"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textSize="12sp"
-                                    android:textColor="?attr/colorPrimary" />
-
-                                <TextView
-                                    android:id="@+id/meal_dose_option_b"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textSize="12sp"
-                                    android:textColor="?attr/colorSecondary" />
-
-                                <!-- Correction dose info for meal -->
-                                <TextView
-                                    android:id="@+id/meal_dose_correction"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textSize="11sp"
-                                    android:layout_marginTop="4dp"
-                                    android:visibility="gone" />
-
-                                <TextView
-                                    android:id="@+id/meal_dose_bg_info"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textSize="10sp"
-                                    android:textColor="@android:color/darker_gray"
-                                    android:visibility="gone" />
-
-                            </LinearLayout>
-
-                        </com.google.android.material.card.MaterialCardView>
-
-                    </LinearLayout>
-
-                    <!-- Notes Input -->
                     <com.google.android.material.textfield.TextInputLayout
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="@string/meal_logger_notes_hint"
-                        android:layout_marginBottom="8dp"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense">
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginEnd="16dp"
+                        android:hint="@string/meal_logger_notes_hint">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/notes_input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:inputType="textMultiLine"
+                            android:inputType="textMultiLine|textCapSentences"
                             android:minLines="2" />
 
                     </com.google.android.material.textfield.TextInputLayout>
 
-                    <!-- Action Buttons -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginStart="8dp"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginEnd="16dp"
+                        android:orientation="horizontal">
 
                         <Button
                             android:id="@+id/build_meal_button"
+                            style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/meal_logger_edit_meal"
-                            android:layout_marginEnd="4dp"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+                            android:text="@string/meal_logger_save_favorite_meal" />
 
                         <Button
                             android:id="@+id/clear_meal_button"
+                            style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:layout_marginStart="4dp"
-                            android:text="@string/meal_logger_clear"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-
-                        <Button
-                            android:id="@+id/log_meal_button"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="4dp"
-                            android:text="@string/meal_logger_log_meal"
-                            style="@style/Widget.MaterialComponents.Button" />
+                            android:text="@string/meal_logger_clear" />
 
                     </LinearLayout>
 
+                    <Button
+                        android:id="@+id/log_meal_button"
+                        style="@style/Widget.Material3.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginEnd="16dp"
+                        android:text="@string/meal_logger_log_meal" />
                 </LinearLayout>
-
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- AI-Suggested Dose Section (from Diabetes Copilot Backend) -->
+            <!-- Optional AI preview (shown only when enabled in preferences) -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/ai_dose_section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardElevation="4dp"
-                app:cardCornerRadius="8dp"
-                app:strokeColor="?attr/colorPrimary"
-                app:strokeWidth="2dp">
+                style="@style/MealLoggerSectionCard"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -709,17 +617,15 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginBottom="8dp">
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
                         <TextView
+                            style="@style/MealLoggerSectionTitle"
                             android:layout_width="0dp"
-                            android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/meal_logger_ai_suggested_dose"
-                            android:textStyle="bold"
-                            android:textSize="16sp"
-                            android:textColor="?attr/colorPrimary" />
+                            android:text="@string/meal_logger_ai_suggested_dose" />
 
                         <ProgressBar
                             android:id="@+id/ai_dose_progress"
@@ -733,290 +639,166 @@
                         android:id="@+id/ai_dose_suggestion"
                         android:layout_width="match_parent"
                         android:layout_height="200dp"
-                        android:textSize="14sp"
+                        android:fadeScrollbars="false"
+                        android:focusable="true"
                         android:lineSpacingMultiplier="1.3"
                         android:scrollbars="vertical"
-                        android:fadeScrollbars="false"
-                        android:textIsSelectable="true"
-                        android:focusable="true" />
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textIsSelectable="true" />
 
                     <TextView
                         android:id="@+id/ai_dose_error"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textSize="14sp"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textColor="?attr/colorError"
                         android:visibility="gone" />
 
                 </LinearLayout>
-
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- AI Suggestion Button -->
             <Button
                 android:id="@+id/get_ai_suggestion_button"
+                style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginBottom="12dp"
                 android:text="@string/meal_logger_get_ai_suggestion"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+                android:visibility="gone" />
 
-            <!-- Favorite Meals Section -->
+            <!-- Saved foods and meals, filtered live by the search field -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/favorite_meals_section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp">
-
-                <androidx.constraintlayout.widget.ConstraintLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:id="@+id/favorite_meals_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_favorite_meals"
-                        android:textStyle="bold"
-                        android:textSize="16sp"
-                        app:layout_constraintTop_toTopOf="parent"
-                        app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constraintBottom_toBottomOf="@+id/favorite_meals_search_layout" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/favorite_meals_search_layout"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:hint="@string/meal_logger_search"
-                        app:endIconMode="clear_text"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintStart_toEndOf="@+id/favorite_meals_title"
-                        app:layout_constraintTop_toTopOf="parent">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/favorite_meals_search"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="text"
-                            android:imeOptions="actionSearch" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/favorite_meals_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:scrollbars="vertical"
-                        android:nestedScrollingEnabled="true"
-                        app:layout_constraintTop_toBottomOf="@id/favorite_meals_search_layout"
-                        app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constrainedHeight="true"
-                        app:layout_constraintHeight_max="200dp" />
-
-                </androidx.constraintlayout.widget.ConstraintLayout>
-
-            </com.google.android.material.card.MaterialCardView>
-            
-            <!-- Favorite Foods Section -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/favorite_foods_section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp">
-
-                <androidx.constraintlayout.widget.ConstraintLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:id="@+id/favorite_foods_title"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_favorite_foods"
-                        android:textStyle="bold"
-                        android:textSize="16sp"
-                        app:layout_constraintTop_toTopOf="parent"
-                        app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constraintBottom_toBottomOf="@+id/favorite_foods_search_layout" />
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/favorite_foods_search_layout"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:hint="@string/meal_logger_search"
-                        app:endIconMode="clear_text"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintStart_toEndOf="@+id/favorite_foods_title"
-                        app:layout_constraintTop_toTopOf="parent">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/favorite_foods_search"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="text"
-                            android:imeOptions="actionSearch" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/favorite_foods_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:scrollbars="vertical"
-                        android:nestedScrollingEnabled="true"
-                        app:layout_constraintTop_toBottomOf="@id/favorite_foods_search_layout"
-                        app:layout_constraintStart_toStartOf="parent"
-                        app:layout_constrainedHeight="true"
-                        app:layout_constraintHeight_max="200dp" />
-
-                </androidx.constraintlayout.widget.ConstraintLayout>
-
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Recent Meals Section -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/recent_meals_section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
-                android:visibility="gone"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp"
-                app:strokeColor="?attr/colorSecondary"
-                app:strokeWidth="1dp">
+                android:id="@+id/saved_section"
+                style="@style/MealLoggerSectionCard">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginBottom="4dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/meal_logger_recent_meals"
-                            android:textStyle="bold"
-                            android:textSize="16sp"
-                            android:textColor="?attr/colorSecondary" />
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="16dp"
-                            android:hint="@string/meal_logger_search"
-                            app:endIconMode="clear_text"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/recent_meals_search"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="text"
-                                android:imeOptions="actionSearch" />
-                        </com.google.android.material.textfield.TextInputLayout>
-                    </LinearLayout>
+                    android:paddingTop="16dp"
+                    android:paddingBottom="8dp">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:id="@+id/saved_title"
+                        style="@style/MealLoggerSectionTitle"
+                        android:layout_marginStart="16dp"
+                        android:text="@string/meal_logger_saved" />
+
+                    <com.google.android.material.tabs.TabLayout
+                        android:id="@+id/saved_tabs"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/meal_logger_recent_meals_edit"
-                        android:textSize="12sp"
-                        android:textColor="?android:attr/textColorSecondary"
-                        android:layout_marginBottom="8dp" />
+                        android:background="@android:color/transparent"
+                        app:tabGravity="fill"
+                        app:tabMode="fixed">
+
+                        <com.google.android.material.tabs.TabItem
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/meal_logger_tab_recent" />
+
+                        <com.google.android.material.tabs.TabItem
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/meal_logger_tab_meals" />
+
+                        <com.google.android.material.tabs.TabItem
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/meal_logger_tab_foods" />
+
+                        <com.google.android.material.tabs.TabItem
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/meal_logger_tab_my_foods" />
+
+                    </com.google.android.material.tabs.TabLayout>
 
                     <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/recent_meals_recycler"
+                        android:id="@+id/saved_recycler"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:nestedScrollingEnabled="false" />
 
-                </LinearLayout>
+                    <TextView
+                        android:id="@+id/saved_empty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:padding="16dp"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:visibility="gone" />
 
+                    <Button
+                        android:id="@+id/saved_show_more"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/meal_logger_show_more"
+                        android:visibility="gone" />
+
+                </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-            
-            <!-- Custom Foods Section -->
+
+            <!-- Database results for the last submitted search -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/custom_foods_section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone"
-                app:cardElevation="2dp"
-                app:cardCornerRadius="8dp"
-                app:strokeColor="?attr/colorPrimary"
-                app:strokeWidth="1dp">
+                android:id="@+id/search_results_section"
+                style="@style/MealLoggerSectionCard"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingTop="16dp"
+                    android:paddingBottom="8dp">
 
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/results_title"
+                        style="@style/MealLoggerSectionTitle"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="16dp" />
+
+                    <TextView
+                        android:id="@+id/results_summary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="16dp"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <TextView
+                        android:id="@+id/results_warning"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginBottom="8dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/meal_logger_custom_foods"
-                            android:textStyle="bold"
-                            android:textSize="16sp"
-                            android:textColor="?attr/colorPrimary" />
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="16dp"
-                            android:hint="@string/meal_logger_search"
-                            app:endIconMode="clear_text"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.Dense">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/custom_foods_search"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="text"
-                                android:imeOptions="actionSearch" />
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                    </LinearLayout>
+                        android:layout_marginStart="16dp"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginEnd="16dp"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="?attr/colorError"
+                        android:visibility="gone" />
 
                     <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/custom_foods_recycler"
+                        android:id="@+id/search_results_recycler"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
                         android:nestedScrollingEnabled="false" />
 
-                </LinearLayout>
+                    <Button
+                        android:id="@+id/results_show_more"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="@string/meal_logger_show_more"
+                        android:visibility="gone" />
 
+                </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
-
     </androidx.core.widget.NestedScrollView>
-
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

@@ -62,6 +62,13 @@ class MealLoggerFragment : DaggerFragment() {
     // ID of the favorite meal currently loaded/being edited, if any
     private var currentMealId: String? = null
 
+    private enum class SavedTab { RECENT, MEALS, FOODS, MY_FOODS }
+
+    private var savedTab = SavedTab.RECENT
+    private var savedLimit = SAVED_PAGE_SIZE
+    private var allSearchResults: List<FoodProduct> = emptyList()
+    private var resultsLimit = RESULTS_PAGE_SIZE
+
     // Current food product being configured
     private var currentProduct: FoodProduct? = null
     
@@ -146,7 +153,7 @@ class MealLoggerFragment : DaggerFragment() {
                 if (_binding == null || !isAdded) return@exportJournalTo
                 result.onSuccess {
                     updateBackupStatus()
-                    binding.statusText.text = rh.gs(R.string.meal_logger_export_done)
+                    showStatus(rh.gs(R.string.meal_logger_export_done))
                 }.onFailure { showError(it.message ?: "Export failed") }
             }
         }
@@ -182,7 +189,7 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun setupUI() {
-        binding.statusText.text = rh.gs(R.string.meal_logger_ready)
+        showStatus(null)
         binding.servingSizeInput.setText("1.0")
         binding.quantityUnitSpinner.setSelection(0) // "servings" by default
         
@@ -204,96 +211,143 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun setupSearchListeners() {
-        // Favorite Meals Search
-        binding.favoriteMealsSearch.addTextChangedListener(object : android.text.TextWatcher {
+        // Typing filters saved items immediately; databases are queried only on Search.
+        binding.searchInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
-                val query = s?.toString()?.trim() ?: ""
-                val results = mealLoggerPlugin.searchFavoriteMeals(query)
-                favoriteMealsAdapter?.submitList(results)
+                if (_binding == null) return
+                savedLimit = SAVED_PAGE_SIZE
+                refreshSavedList()
+                if (s.isNullOrBlank()) hideSearchResults()
             }
         })
-        
-        // Favorite Foods Search
-        binding.favoriteFoodsSearch.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                val query = s?.toString()?.trim() ?: ""
-                val results = mealLoggerPlugin.searchFavoriteFoods(query)
-                favoriteFoodsAdapter?.submitList(results)
+        binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                binding.searchButton.performClick()
+                true
+            } else false
+        }
+        binding.savedTabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
+                savedTab = SavedTab.entries[tab.position]
+                savedLimit = SAVED_PAGE_SIZE
+                refreshSavedList()
             }
+
+            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) {}
         })
-        
-        // Custom Foods Search
-        binding.customFoodsSearch.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                val query = s?.toString()?.trim() ?: ""
-                val results = mealLoggerPlugin.searchCustomFoods(query)
-                customFoodsAdapter?.submitList(results)
-            }
-        })
-        
-        // Recent Meals Search
-        binding.recentMealsSearch.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                val query = s?.toString()?.trim() ?: ""
-                val results = mealLoggerPlugin.searchRecentMeals(query)
-                recentMealsAdapter?.submitList(results)
-            }
-        })
+        binding.savedShowMore.setOnClickListener {
+            savedLimit += SAVED_PAGE_SIZE
+            refreshSavedList()
+        }
+        binding.resultsShowMore.setOnClickListener {
+            resultsLimit += RESULTS_PAGE_SIZE
+            renderSearchResults()
+        }
+    }
+
+    /** Shows a short message under the search card, or hides the line when there is nothing to say. */
+    private fun showStatus(message: String?, isError: Boolean = false) {
+        val view = _binding?.statusText ?: return
+        view.text = message.orEmpty()
+        view.visibility = if (message.isNullOrBlank()) View.GONE else View.VISIBLE
+        view.setTextColor(
+            com.google.android.material.color.MaterialColors.getColor(
+                view,
+                if (isError) com.google.android.material.R.attr.colorError else com.google.android.material.R.attr.colorOnSurfaceVariant
+            )
+        )
+    }
+
+    private fun scrollTo(target: View) {
+        val b = _binding ?: return
+        b.scrollView.post { _binding?.scrollView?.smoothScrollTo(0, (target.top - 16).coerceAtLeast(0)) }
+    }
+
+    private fun hideSearchResults() {
+        latestSearchQuery = null
+        allSearchResults = emptyList()
+        searchResultsAdapter?.submitList(emptyList())
+        binding.searchResultsSection.visibility = View.GONE
+        binding.searchProgressBar.visibility = View.GONE
+    }
+
+    private fun currentFilter(): String = _binding?.searchInput?.text?.toString()?.trim().orEmpty()
+
+    /** Shows the selected saved tab, filtered by the search field and capped so long lists don't load all at once. */
+    private fun refreshSavedList() {
+        val b = _binding ?: return
+        val query = currentFilter()
+        val (adapter, items, emptyText) = when (savedTab) {
+            SavedTab.RECENT -> Triple(recentMealsAdapter, mealLoggerPlugin.searchRecentMeals(query), R.string.meal_logger_empty_recent)
+            SavedTab.MEALS -> Triple(favoriteMealsAdapter, mealLoggerPlugin.searchFavoriteMeals(query), R.string.meal_logger_empty_meals)
+            SavedTab.FOODS -> Triple(favoriteFoodsAdapter, mealLoggerPlugin.searchFavoriteFoods(query), R.string.meal_logger_empty_foods)
+            SavedTab.MY_FOODS -> Triple(customFoodsAdapter, mealLoggerPlugin.searchCustomFoods(query), R.string.meal_logger_empty_my_foods)
+        }
+        if (b.savedRecycler.adapter !== adapter) b.savedRecycler.adapter = adapter
+        val visible = items.take(savedLimit)
+        @Suppress("UNCHECKED_CAST")
+        when (adapter) {
+            is RecentMealsAdapter -> adapter.submitList(visible as List<MealEntry>)
+            is FavoriteMealsAdapter -> adapter.submitList(visible as List<MealEntry>)
+            is FavoriteFoodsAdapter -> adapter.submitList(visible as List<FoodProduct>)
+            is CustomFoodsAdapter -> adapter.submitList(visible as List<FoodProduct>)
+        }
+        b.savedTitle.text = rh.gs(if (query.isEmpty()) R.string.meal_logger_saved else R.string.meal_logger_saved_matches)
+        b.savedEmpty.text = if (query.isEmpty()) rh.gs(emptyText) else rh.gs(R.string.meal_logger_empty_matches, query)
+        b.savedEmpty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        b.savedRecycler.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+        b.savedShowMore.visibility = if (items.size > savedLimit) View.VISIBLE else View.GONE
+    }
+
+    private fun renderSearchResults() {
+        val b = _binding ?: return
+        searchResultsAdapter?.submitList(allSearchResults.take(resultsLimit))
+        b.resultsShowMore.visibility = if (allSearchResults.size > resultsLimit) View.VISIBLE else View.GONE
     }
 
     private fun setupAdapters() {
-        // Search results adapter
+        fun RecyclerView.setupList() {
+            layoutManager = LinearLayoutManager(context)
+            addItemDecoration(
+                com.google.android.material.divider.MaterialDividerItemDecoration(context, LinearLayoutManager.VERTICAL).apply {
+                    isLastItemDecorated = false
+                    dividerInsetStart = (16 * resources.displayMetrics.density).toInt()
+                    dividerInsetEnd = (16 * resources.displayMetrics.density).toInt()
+                }
+            )
+        }
+
         searchResultsAdapter = FoodSearchAdapter(
             onItemClicked = { product -> onFoodProductSelected(product) },
             onFavoriteClicked = { product -> toggleFoodFavorite(product) },
             isFavorited = { barcode -> mealLoggerPlugin.isFoodFavorited(barcode) }
         )
-        binding.searchResultsRecycler.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = searchResultsAdapter
-        }
-        
-        // Favorite meals adapter
+        binding.searchResultsRecycler.setupList()
+        binding.searchResultsRecycler.adapter = searchResultsAdapter
+
         favoriteMealsAdapter = FavoriteMealsAdapter(
             onMealClicked = { meal -> onFavoriteMealSelected(meal) },
             onEditClicked = { meal -> onEditFavoriteMealSelected(meal) },
             onRemoveClicked = { meal -> removeMealFromFavorites(meal) }
         )
-        binding.favoriteMealsRecycler.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = favoriteMealsAdapter
-        }
-        
-        // Favorite foods adapter
         favoriteFoodsAdapter = FavoriteFoodsAdapter(
             onFoodClicked = { food -> onFavoriteFoodSelected(food) },
             onRemoveClicked = { food -> removeFoodFromFavorites(food) }
         )
-        binding.favoriteFoodsRecycler.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = favoriteFoodsAdapter
-        }
-        
-        // Custom foods adapter
         customFoodsAdapter = CustomFoodsAdapter(
             onFoodClicked = { food -> onCustomFoodSelected(food) },
             onEditClicked = { food -> showEditCustomFoodDialog(food) },
             onRemoveClicked = { food -> removeCustomFood(food) }
         )
-        binding.customFoodsRecycler.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = customFoodsAdapter
-        }
+        recentMealsAdapter = RecentMealsAdapter(
+            onMealClicked = { meal -> onRecentMealSelected(meal) },
+            onEditClicked = { meal -> onEditRecentMeal(meal) }
+        )
+        binding.savedRecycler.setupList()
 
-        // Meal components adapter
         mealComponentsAdapter = MealComponentsAdapter(
             onItemClicked = { index, component ->
                 onMealComponentSelected(index, component)
@@ -302,20 +356,8 @@ class MealLoggerFragment : DaggerFragment() {
                 removeMealComponent(index, component)
             }
         )
-        binding.mealComponentsRecycler.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = mealComponentsAdapter
-        }
-        
-        // Recent meals adapter
-        recentMealsAdapter = RecentMealsAdapter(
-            onMealClicked = { meal -> onRecentMealSelected(meal) },
-            onEditClicked = { meal -> onEditRecentMeal(meal) }
-        )
-        binding.recentMealsRecycler.apply {
-            layoutManager = LinearLayoutManager(context)
-            adapter = recentMealsAdapter
-        }
+        binding.mealComponentsRecycler.setupList()
+        binding.mealComponentsRecycler.adapter = mealComponentsAdapter
     }
 
     private fun setupClickListeners() {
@@ -404,7 +446,7 @@ class MealLoggerFragment : DaggerFragment() {
                 ) { result ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
                     result.onSuccess {
-                        binding.statusText.text = rh.gs(if (legacy) R.string.meal_logger_local_saved else R.string.meal_logger_injection_saved)
+                        showStatus(rh.gs(if (legacy) R.string.meal_logger_local_saved else R.string.meal_logger_injection_saved))
                         dialog.dismiss()
                     }.onFailure {
                         button.isEnabled = true
@@ -435,7 +477,7 @@ class MealLoggerFragment : DaggerFragment() {
                                 .put("note", note.text.toString())
                             mealLoggerPlugin.saveJournalEvent("workout", active.timestamp, data, active.id) { saved ->
                                 if (_binding == null || !isAdded) return@saveJournalEvent
-                                saved.onSuccess { binding.statusText.text = rh.gs(R.string.meal_logger_workout_finished) }
+                                saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_workout_finished)) }
                                     .onFailure { showError(it.message ?: "Could not finish workout") }
                             }
                         }.setNegativeButton(android.R.string.cancel, null).show()
@@ -458,7 +500,7 @@ class MealLoggerFragment : DaggerFragment() {
                                 if (_binding == null || !isAdded) return@saveJournalEvent
                                 saved.onSuccess {
                                     sp.putString("meal_logger_last_workout", title)
-                                    binding.statusText.text = rh.gs(R.string.meal_logger_workout_started)
+                                    showStatus(rh.gs(R.string.meal_logger_workout_started))
                                     dialog.dismiss()
                                 }.onFailure { button.isEnabled = true; showError(it.message ?: "Could not start workout") }
                             }
@@ -490,7 +532,7 @@ class MealLoggerFragment : DaggerFragment() {
                     JSONObject().put("note", note), eventId
                 ) { saved ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
-                    saved.onSuccess { binding.statusText.text = rh.gs(R.string.meal_logger_local_saved); dialog.dismiss() }
+                    saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_local_saved)); dialog.dismiss() }
                         .onFailure { button.isEnabled = true; showError(it.message ?: "Could not save check-in") }
                 }
             }
@@ -576,7 +618,7 @@ class MealLoggerFragment : DaggerFragment() {
                 end?.let { data.put("endTimestamp", it) }
                 mealLoggerPlugin.saveJournalEvent("workout", start, data, event.id) { saved ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
-                    saved.onSuccess { binding.statusText.text = rh.gs(R.string.meal_logger_local_saved); dialog.dismiss() }
+                    saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_local_saved)); dialog.dismiss() }
                         .onFailure { showError(it.message ?: "Could not update workout") }
                 }
             }
@@ -749,7 +791,7 @@ class MealLoggerFragment : DaggerFragment() {
             .toObservable(EventMealLoggerStatus::class.java)
             .observeOn(aapsSchedulers.main)
             .subscribe({ event ->
-                binding.statusText.text = event.status
+                showStatus(event.status, isError = !event.isSuccess)
             }, { aapsLogger.error(LTag.MEALLOGGER, "Error handling status update", it) })
         
         disposable += rxBus
@@ -817,7 +859,7 @@ class MealLoggerFragment : DaggerFragment() {
 
     private fun searchFood(query: String) {
         latestSearchQuery = query
-        binding.statusText.text = rh.gs(R.string.meal_logger_searching)
+        showStatus(rh.gs(R.string.meal_logger_searching))
         binding.searchProgressBar.visibility = View.VISIBLE
         
         mealLoggerPlugin.searchFood(query) { result ->
@@ -830,10 +872,11 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun lookupBarcode(barcode: String) {
-        binding.statusText.text = rh.gs(R.string.meal_logger_looking_up_barcode)
+        showStatus(rh.gs(R.string.meal_logger_looking_up_barcode))
         binding.searchProgressBar.visibility = View.VISIBLE
         
         mealLoggerPlugin.lookupBarcode(barcode) { result ->
+            if (_binding == null || !isAdded) return@lookupBarcode
             binding.searchProgressBar.visibility = View.GONE
             result.onFailure { error ->
                 showError(error.message ?: "Barcode lookup failed")
@@ -845,28 +888,59 @@ class MealLoggerFragment : DaggerFragment() {
         cancelEditMode()
         currentProduct = product
         displayFoodProduct(product)
-        binding.statusText.text = rh.gs(R.string.meal_logger_product_found)
+        showStatus(rh.gs(R.string.meal_logger_product_found))
+        scrollTo(binding.foodDetailsSection)
     }
 
     private fun onSearchResults(results: List<FoodProduct>, warnings: List<String> = emptyList()) {
-        searchResultsAdapter?.submitList(results)
-        val summary = if (results.isEmpty()) {
-            rh.gs(R.string.meal_logger_no_results)
-        } else {
-            rh.gs(R.string.meal_logger_found_results, results.size)
-        }
-        binding.statusText.text = if (warnings.isEmpty()) summary
-        else rh.gs(R.string.meal_logger_search_partial, summary, warnings.joinToString("\n"))
-        
-        // Show search results section
+        allSearchResults = results
+        resultsLimit = RESULTS_PAGE_SIZE
+        renderSearchResults()
+        binding.resultsTitle.text = rh.gs(R.string.meal_logger_results_title, latestSearchQuery.orEmpty())
+        binding.resultsSummary.text = if (results.isEmpty()) rh.gs(R.string.meal_logger_no_results)
+        else rh.gs(R.string.meal_logger_results_loaded, results.size)
+        // Source warnings belong to this result set, so later status messages cannot hide them.
+        binding.resultsWarning.text = rh.gs(R.string.meal_logger_results_partial, warnings.joinToString("; "))
+        binding.resultsWarning.visibility = if (warnings.isEmpty()) View.GONE else View.VISIBLE
         binding.searchResultsSection.visibility = View.VISIBLE
+        showStatus(null)
+        scrollTo(binding.searchResultsSection)
     }
 
     private fun onFoodProductSelected(product: FoodProduct) {
         cancelEditMode()
         currentProduct = product
         displayFoodProduct(product)
-        binding.searchResultsSection.visibility = View.GONE
+        scrollTo(binding.foodDetailsSection)
+    }
+
+    private fun basisLabel(product: FoodProduct): String? = when {
+        product.isNutritionPer100g -> rh.gs(R.string.meal_logger_basis_per_100g)
+        !product.servingSize.isNullOrBlank() -> rh.gs(R.string.meal_logger_basis_per_serving, product.servingSize)
+        else -> null
+    }
+
+    private fun macroLine(n: NutritionData): String =
+        rh.gs(R.string.meal_logger_macro_line, n.calories, n.carbohydrate, n.protein, n.totalFat)
+
+    private fun macroDescription(n: NutritionData): String =
+        rh.gs(R.string.meal_logger_macro_line_description, n.calories, n.carbohydrate, n.protein, n.totalFat)
+
+    private fun showMacroTiles(tiles: app.aaps.plugins.sync.databinding.ViewMacroTilesBinding, n: NutritionData) {
+        tiles.tileKcalValue.text = rh.gs(R.string.meal_logger_tile_kcal_value, n.calories)
+        tiles.tileCarbsValue.text = rh.gs(R.string.meal_logger_tile_gram_value, n.carbohydrate)
+        tiles.tileProteinValue.text = rh.gs(R.string.meal_logger_tile_gram_value, n.protein)
+        tiles.tileFatValue.text = rh.gs(R.string.meal_logger_tile_gram_value, n.totalFat)
+        tiles.tileKcal.contentDescription = rh.gs(R.string.meal_logger_tile_kcal_description, n.calories)
+        tiles.tileCarbs.contentDescription = rh.gs(R.string.meal_logger_tile_gram_description, rh.gs(R.string.meal_logger_tile_carbs), n.carbohydrate)
+        tiles.tileProtein.contentDescription = rh.gs(R.string.meal_logger_tile_gram_description, rh.gs(R.string.meal_logger_tile_protein), n.protein)
+        tiles.tileFat.contentDescription = rh.gs(R.string.meal_logger_tile_gram_description, rh.gs(R.string.meal_logger_tile_fat), n.totalFat)
+    }
+
+    /** Prevents a previous food's numbers from staying visible when the new quantity can't be calculated. */
+    private fun clearMacroTiles(tiles: app.aaps.plugins.sync.databinding.ViewMacroTilesBinding) {
+        listOf(tiles.tileKcalValue, tiles.tileCarbsValue, tiles.tileProteinValue, tiles.tileFatValue).forEach { it.text = "–" }
+        listOf(tiles.tileKcal, tiles.tileCarbs, tiles.tileProtein, tiles.tileFat).forEach { it.contentDescription = null }
     }
 
     private fun displayFoodProduct(product: FoodProduct) {
@@ -874,13 +948,17 @@ class MealLoggerFragment : DaggerFragment() {
             foodDetailsSection.visibility = View.VISIBLE
             
             foodNameText.text = product.name
-            foodBrandText.text = product.brand ?: ""
-            foodBrandText.visibility = if (product.brand != null) View.VISIBLE else View.GONE
+            val sourceLine = listOfNotNull(product.brand, product.dataSource?.label).joinToString(" · ")
+            foodBrandText.text = sourceLine
+            foodBrandText.visibility = if (sourceLine.isNotEmpty()) View.VISIBLE else View.GONE
             
             // Update favorite button state
             val isFav = mealLoggerPlugin.isFoodFavorited(product.barcode)
             foodDetailFavoriteButton.setImageResource(
                 if (isFav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline
+            )
+            foodDetailFavoriteButton.contentDescription = rh.gs(
+                if (isFav) R.string.meal_logger_remove_favorite_named else R.string.meal_logger_add_favorite_named, product.name
             )
             
             // Serving info - show what the base serving is
@@ -916,32 +994,29 @@ class MealLoggerFragment : DaggerFragment() {
         }.getOrElse {
             binding.foodDoseSection.visibility = View.GONE
             binding.netCarbsText.visibility = View.GONE
-            binding.statusText.text = it.message
+            binding.fiberText.visibility = View.GONE
+            binding.sugarText.visibility = View.GONE
+            clearMacroTiles(binding.foodMacroTiles)
+            binding.servingSizeLayout.error = it.message
             return
         }
+        binding.servingSizeLayout.error = null
         
         binding.apply {
-            caloriesText.text = rh.gs(R.string.meal_logger_calories_format, nutrition.calories)
-            
-            // Show carbs with net carbs below it
-            val netCarbs = nutrition.getNetCarbs()
-            carbsText.text = rh.gs(R.string.meal_logger_carbs_format, nutrition.carbohydrate)
-            
-            proteinText.text = rh.gs(R.string.meal_logger_protein_format, nutrition.protein)
-            fatText.text = rh.gs(R.string.meal_logger_fat_format, nutrition.totalFat)
+            showMacroTiles(foodMacroTiles, nutrition)
             
             // Net carbs for dosing - always show when food is selected (prominent display)
-            netCarbsText.text = rh.gs(R.string.meal_logger_net_carbs_format, netCarbs)
+            netCarbsText.text = rh.gs(R.string.meal_logger_net_carbs_value, nutrition.getNetCarbs())
             netCarbsText.visibility = View.VISIBLE
             
             // Show detailed nutrition if available
             nutrition.fiber?.let {
-                fiberText.text = rh.gs(R.string.meal_logger_fiber_format, it)
+                fiberText.text = rh.gs(R.string.meal_logger_fiber_value, it)
                 fiberText.visibility = View.VISIBLE
             } ?: run { fiberText.visibility = View.GONE }
             
             nutrition.sugar?.let {
-                sugarText.text = rh.gs(R.string.meal_logger_sugar_format, it)
+                sugarText.text = rh.gs(R.string.meal_logger_sugar_value, it)
                 sugarText.visibility = View.VISIBLE
             } ?: run { sugarText.visibility = View.GONE }
         }
@@ -1087,17 +1162,14 @@ class MealLoggerFragment : DaggerFragment() {
         }
         
         mealComponentsAdapter?.submitList(mealComponents.toList())
-        binding.mealTotalCalories.text = rh.gs(R.string.meal_logger_total_calories, totalCalories)
-        binding.mealTotalCarbs.text = rh.gs(R.string.meal_logger_total_carbs, totalCarbs)
+        showMacroTiles(
+            binding.mealMacroTiles,
+            NutritionData(calories = totalCalories, carbohydrate = totalCarbs, protein = totalProtein, totalFat = totalFat)
+        )
         
-        // Net carbs - display between carbs and protein
         val netCarbs = totalCarbs - totalFiber
-        binding.mealTotalNetCarbs.text = rh.gs(R.string.meal_logger_total_net_carbs, netCarbs)
+        binding.mealTotalNetCarbs.text = rh.gs(R.string.meal_logger_net_carbs_value, netCarbs)
         binding.mealTotalNetCarbs.visibility = View.VISIBLE
-        aapsLogger.debug(LTag.MEALLOGGER, "Setting net carbs: $netCarbs, text: ${binding.mealTotalNetCarbs.text}")
-        
-        binding.mealTotalProtein.text = rh.gs(R.string.meal_logger_total_protein, totalProtein)
-        binding.mealTotalFat.text = rh.gs(R.string.meal_logger_total_fat, totalFat)
         
         // Update inline dose suggestion for the composed meal
         updateInlineMealDose(totalCarbs, totalProtein, totalFiber)
@@ -1206,6 +1278,7 @@ class MealLoggerFragment : DaggerFragment() {
             
             binding.addToMealButton.text = rh.gs(R.string.meal_logger_update_meal_item)
             Toast.makeText(context, "Editing ${component.name}", Toast.LENGTH_SHORT).show()
+            scrollTo(binding.foodDetailsSection)
         }
     }
 
@@ -1862,10 +1935,12 @@ class MealLoggerFragment : DaggerFragment() {
     
     companion object {
         private const val INSULIN_TIMER_REQUEST_CODE = 12345
+        private const val SAVED_PAGE_SIZE = 8
+        private const val RESULTS_PAGE_SIZE = 20
     }
     
     private fun performUpdateMeal(mealEntry: MealEntry) {
-        binding.statusText.text = rh.gs(R.string.meal_logger_logging_meal)
+        showStatus(rh.gs(R.string.meal_logger_logging_meal))
         
         mealLoggerPlugin.updateMeal(mealEntry) { success, error ->
             if (_binding == null || !isAdded) return@updateMeal
@@ -1879,7 +1954,7 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun performLogMeal(mealEntry: MealEntry) {
-        binding.statusText.text = rh.gs(R.string.meal_logger_logging_meal)
+        showStatus(rh.gs(R.string.meal_logger_logging_meal))
         
         mealLoggerPlugin.logMeal(mealEntry) { success, error ->
             if (_binding == null || !isAdded) return@logMeal
@@ -1967,72 +2042,17 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun onMealLogged(mealEntry: MealEntry, insulinDose: InsulinDoseResult?) {
-        binding.statusText.text = rh.gs(R.string.meal_logger_meal_logged_success)
+        showStatus(rh.gs(R.string.meal_logger_meal_logged_success))
         
         insulinDose?.let { showInsulinDoseResult(it) }
     }
 
     private fun updateFavorites() {
-        val favoriteMealsQuery = binding.favoriteMealsSearch.text.toString().trim()
-        val favoriteMeals = if (favoriteMealsQuery.isNotEmpty()) {
-            mealLoggerPlugin.searchFavoriteMeals(favoriteMealsQuery)
-        } else {
-            mealLoggerPlugin.getFavoriteMeals()
-        }
-
-        val favoriteFoodsQuery = binding.favoriteFoodsSearch.text.toString().trim()
-        val favoriteFoods = if (favoriteFoodsQuery.isNotEmpty()) {
-            mealLoggerPlugin.searchFavoriteFoods(favoriteFoodsQuery)
-        } else {
-            mealLoggerPlugin.getFavoriteFoods()
-        }
-
-        val customFoodsQuery = binding.customFoodsSearch.text.toString().trim()
-        val customFoods = if (customFoodsQuery.isNotEmpty()) {
-            mealLoggerPlugin.searchCustomFoods(customFoodsQuery)
-        } else {
-            mealLoggerPlugin.getCustomFoods()
-        }
-        
-        favoriteMealsAdapter?.submitList(favoriteMeals)
-        favoriteFoodsAdapter?.submitList(favoriteFoods)
-        customFoodsAdapter?.submitList(customFoods)
-        
-        // Check if ANY item exists (ignoring search) to determine section visibility
-        // This keeps the section visible so user can clear search if desired
-        val allFavoriteMeals = mealLoggerPlugin.getFavoriteMeals()
-        val allFavoriteFoods = mealLoggerPlugin.getFavoriteFoods()
-        val allCustomFoods = mealLoggerPlugin.getCustomFoods()
-        
-        binding.favoriteMealsSection.visibility = if (allFavoriteMeals.isEmpty()) View.GONE else View.VISIBLE
-        binding.favoriteFoodsSection.visibility = if (allFavoriteFoods.isEmpty()) View.GONE else View.VISIBLE
-        binding.customFoodsSection.visibility = if (allCustomFoods.isEmpty()) View.GONE else View.VISIBLE
-        
-        // Also update recent meals
-        updateRecentMealsDisplay()
+        refreshSavedList()
     }
     
-    private fun updateRecentMealsDisplay(meals: List<MealEntry>? = null) {
-        // If explicit list passed (from event), utilize it but filter if searching
-        val sourceMeals = meals ?: mealLoggerPlugin.getRecentMeals()
-        
-        val query = binding.recentMealsSearch.text.toString().trim()
-        val displayMeals = if (query.isNotEmpty()) {
-             // Re-filter the source list
-             val lowercaseQuery = query.lowercase()
-             sourceMeals.filter { meal ->
-                meal.name.lowercase().contains(lowercaseQuery) ||
-                        (meal.notes?.lowercase()?.contains(lowercaseQuery) == true)
-            }
-        } else {
-            sourceMeals
-        }
-        
-        recentMealsAdapter?.submitList(displayMeals)
-        
-        // Use full list for visibility check
-        val allRecentMeals = meals ?: mealLoggerPlugin.getRecentMeals()
-        binding.recentMealsSection.visibility = if (allRecentMeals.isEmpty()) View.GONE else View.VISIBLE
+    private fun updateRecentMealsDisplay(@Suppress("UNUSED_PARAMETER") meals: List<MealEntry>? = null) {
+        refreshSavedList()
     }
     
     private fun onRecentMealSelected(meal: MealEntry) {
@@ -2066,7 +2086,8 @@ class MealLoggerFragment : DaggerFragment() {
         // Load the favorite food into the current selection
         currentProduct = food
         displayFoodProduct(food)
-        binding.statusText.text = rh.gs(R.string.meal_logger_favorite_loaded)
+        showStatus(rh.gs(R.string.meal_logger_favorite_loaded))
+        scrollTo(binding.foodDetailsSection)
     }
     
     private fun toggleFoodFavorite(food: FoodProduct) {
@@ -2082,6 +2103,9 @@ class MealLoggerFragment : DaggerFragment() {
         if (currentProduct?.barcode == food.barcode) {
             binding.foodDetailFavoriteButton.setImageResource(
                 if (isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline
+            )
+            binding.foodDetailFavoriteButton.contentDescription = rh.gs(
+                if (isFavorite) R.string.meal_logger_remove_favorite_named else R.string.meal_logger_add_favorite_named, food.name
             )
         }
     }
@@ -2126,12 +2150,20 @@ class MealLoggerFragment : DaggerFragment() {
         cancelEditMode()
         currentProduct = food
         displayFoodProduct(food)
-        binding.statusText.text = rh.gs(R.string.meal_logger_favorite_loaded)
+        showStatus(rh.gs(R.string.meal_logger_favorite_loaded))
+        scrollTo(binding.foodDetailsSection)
     }
     
     private fun removeCustomFood(food: FoodProduct) {
-        mealLoggerPlugin.removeCustomFood(food.barcode)
-        Toast.makeText(context, rh.gs(R.string.meal_logger_removed_from_favorites, food.name), Toast.LENGTH_SHORT).show()
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.meal_logger_delete_custom_title)
+            .setMessage(rh.gs(R.string.meal_logger_delete_custom_message, food.name))
+            .setPositiveButton(R.string.meal_logger_delete) { _, _ ->
+                mealLoggerPlugin.removeCustomFood(food.barcode)
+                Toast.makeText(context, rh.gs(R.string.meal_logger_custom_food_deleted, food.name), Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
     
     /**
@@ -2419,7 +2451,7 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun showError(message: String) {
-        binding.statusText.text = rh.gs(R.string.meal_logger_error, message)
+        showStatus(rh.gs(R.string.meal_logger_error, message), isError = true)
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
 
@@ -2437,55 +2469,75 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     // ========== Adapter Classes ==========
+    // ========== Adapter Classes ==========
+
+    /** Views of the shared row layout used by every list on this screen. */
+    private class FoodRow(val view: View) {
+        val title: android.widget.TextView = view.findViewById(R.id.row_title)
+        val subtitle: android.widget.TextView = view.findViewById(R.id.row_subtitle)
+        val macros: android.widget.TextView = view.findViewById(R.id.row_macros)
+        val meta: android.widget.TextView = view.findViewById(R.id.row_meta)
+        val primary: android.widget.ImageButton = view.findViewById(R.id.row_action_primary)
+        val secondary: android.widget.ImageButton = view.findViewById(R.id.row_action_secondary)
+
+        fun setText(target: android.widget.TextView, text: String?) {
+            target.text = text.orEmpty()
+            target.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
+
+        fun setAction(button: android.widget.ImageButton, icon: Int?, description: String? = null, onClick: (() -> Unit)? = null) {
+            if (icon == null || onClick == null) {
+                button.visibility = View.GONE
+                button.setOnClickListener(null)
+                return
+            }
+            button.visibility = View.VISIBLE
+            button.setImageResource(icon)
+            button.contentDescription = description
+            button.setOnClickListener { onClick() }
+        }
+    }
+
+    private fun inflateRow(parent: ViewGroup): View =
+        LayoutInflater.from(parent.context).inflate(R.layout.item_food_row, parent, false)
+
+    private fun FoodRow.bindMacros(nutrition: NutritionData) {
+        macros.text = macroLine(nutrition)
+        macros.contentDescription = macroDescription(nutrition)
+    }
 
     inner class FoodSearchAdapter(
         private val onItemClicked: (FoodProduct) -> Unit,
         private val onFavoriteClicked: (FoodProduct) -> Unit,
         private val isFavorited: (String) -> Boolean
     ) : RecyclerView.Adapter<FoodSearchAdapter.ViewHolder>() {
-        
+
         private var items: List<FoodProduct> = emptyList()
-        
+
         fun submitList(list: List<FoodProduct>) {
             items = list
             notifyDataSetChanged()
         }
-        
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_food_search_result, parent, false)
-            return ViewHolder(view)
-        }
-        
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(items[position])
-        }
-        
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(inflateRow(parent))
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(items[position])
         override fun getItemCount() = items.size
-        
+
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val row = FoodRow(itemView)
+
             fun bind(product: FoodProduct) {
-                itemView.findViewById<android.widget.TextView>(R.id.food_name).text = product.name
-                val basis = when {
-                    product.isNutritionPer100g -> "per 100 g"
-                    !product.servingSize.isNullOrBlank() -> "per ${product.servingSize}"
-                    else -> null
-                }
-                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text =
-                    listOfNotNull(product.brand, product.dataSource?.label, basis).joinToString(" · ")
-                itemView.findViewById<android.widget.TextView>(R.id.food_calories).text = 
-                    "${product.nutrition.calories.toInt()} cal"
-                itemView.findViewById<android.widget.TextView>(R.id.food_carbs).text = 
-                    "${product.nutrition.carbohydrate.toInt()}g carbs"
-                
-                // Update favorite button state
-                val favoriteButton = itemView.findViewById<android.widget.ImageButton>(R.id.favorite_button)
+                row.title.text = product.name
+                row.setText(row.subtitle, listOfNotNull(product.brand, product.dataSource?.label, basisLabel(product)).joinToString(" · "))
+                row.bindMacros(product.nutrition)
+                row.setText(row.meta, null)
+                row.setAction(row.primary, null)
                 val isFav = isFavorited(product.barcode)
-                favoriteButton.setImageResource(
-                    if (isFav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline
-                )
-                favoriteButton.setOnClickListener { onFavoriteClicked(product) }
-                
+                row.setAction(
+                    row.secondary,
+                    if (isFav) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outline,
+                    rh.gs(if (isFav) R.string.meal_logger_remove_favorite_named else R.string.meal_logger_add_favorite_named, product.name)
+                ) { onFavoriteClicked(product) }
                 itemView.setOnClickListener { onItemClicked(product) }
             }
         }
@@ -2496,127 +2548,103 @@ class MealLoggerFragment : DaggerFragment() {
         private val onEditClicked: (MealEntry) -> Unit,
         private val onRemoveClicked: (MealEntry) -> Unit
     ) : RecyclerView.Adapter<FavoriteMealsAdapter.ViewHolder>() {
-        
+
         private var items: List<MealEntry> = emptyList()
-        
+
         fun submitList(list: List<MealEntry>) {
             items = list
             notifyDataSetChanged()
         }
-        
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_favorite_meal, parent, false)
-            return ViewHolder(view)
-        }
-        
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(items[position])
-        }
-        
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(inflateRow(parent))
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(items[position])
         override fun getItemCount() = items.size
-        
+
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val row = FoodRow(itemView)
+
             fun bind(meal: MealEntry) {
-                val adjustedNutrition = meal.getAdjustedNutrition()
-                
-                itemView.findViewById<android.widget.TextView>(R.id.meal_name).text = meal.name
-                itemView.findViewById<android.widget.TextView>(R.id.meal_nutrition).text = 
-                    "${adjustedNutrition.calories.toInt()} cal, ${adjustedNutrition.carbohydrate.toInt()}g carbs"
-                
-                itemView.setOnClickListener { onMealClicked(meal) }
-
-                val editButton = itemView.findViewById<View>(R.id.edit_favorite_button)
-                val hasComponents = !meal.components.isNullOrEmpty()
-                editButton.visibility = if (hasComponents) View.VISIBLE else View.GONE
-                editButton.setOnClickListener { onEditClicked(meal) }
-
-                itemView.findViewById<View>(R.id.remove_favorite_button).setOnClickListener { 
-                    onRemoveClicked(meal) 
+                row.title.text = meal.name
+                row.setText(row.subtitle, meal.components?.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name })
+                row.bindMacros(meal.getAdjustedNutrition())
+                row.setText(row.meta, null)
+                // Only composed meals can be loaded into the builder for editing.
+                if (!meal.components.isNullOrEmpty()) {
+                    row.setAction(row.primary, R.drawable.ic_edit, rh.gs(R.string.meal_logger_edit_named, meal.name)) { onEditClicked(meal) }
+                } else {
+                    row.setAction(row.primary, null)
                 }
+                row.setAction(row.secondary, R.drawable.ic_favorite_filled, rh.gs(R.string.meal_logger_remove_favorite_named, meal.name)) {
+                    onRemoveClicked(meal)
+                }
+                itemView.setOnClickListener { onMealClicked(meal) }
             }
         }
     }
-    
+
     inner class FavoriteFoodsAdapter(
         private val onFoodClicked: (FoodProduct) -> Unit,
         private val onRemoveClicked: (FoodProduct) -> Unit
     ) : RecyclerView.Adapter<FavoriteFoodsAdapter.ViewHolder>() {
-        
+
         private var items: List<FoodProduct> = emptyList()
-        
+
         fun submitList(list: List<FoodProduct>) {
             items = list
             notifyDataSetChanged()
         }
-        
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_favorite_food, parent, false)
-            return ViewHolder(view)
-        }
-        
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(items[position])
-        }
-        
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(inflateRow(parent))
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(items[position])
         override fun getItemCount() = items.size
-        
+
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val row = FoodRow(itemView)
+
             fun bind(food: FoodProduct) {
-                itemView.findViewById<android.widget.TextView>(R.id.food_name).text = food.name
-                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text = food.brand ?: ""
-                itemView.findViewById<android.widget.TextView>(R.id.food_nutrition).text = 
-                    "${food.nutrition.calories.toInt()} cal, ${food.nutrition.carbohydrate.toInt()}g carbs"
-                
-                itemView.setOnClickListener { onFoodClicked(food) }
-                itemView.findViewById<View>(R.id.remove_favorite_button).setOnClickListener { 
-                    onRemoveClicked(food) 
+                row.title.text = food.name
+                row.setText(row.subtitle, listOfNotNull(food.brand, basisLabel(food)).joinToString(" · "))
+                row.bindMacros(food.nutrition)
+                row.setText(row.meta, null)
+                row.setAction(row.primary, null)
+                row.setAction(row.secondary, R.drawable.ic_favorite_filled, rh.gs(R.string.meal_logger_remove_favorite_named, food.name)) {
+                    onRemoveClicked(food)
                 }
+                itemView.setOnClickListener { onFoodClicked(food) }
             }
         }
     }
-    
 
     inner class CustomFoodsAdapter(
         private val onFoodClicked: (FoodProduct) -> Unit,
         private val onEditClicked: (FoodProduct) -> Unit,
         private val onRemoveClicked: (FoodProduct) -> Unit
     ) : RecyclerView.Adapter<CustomFoodsAdapter.ViewHolder>() {
-        
+
         private var items: List<FoodProduct> = emptyList()
-        
+
         fun submitList(list: List<FoodProduct>) {
             items = list
             notifyDataSetChanged()
         }
-        
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_custom_food, parent, false)
-            return ViewHolder(view)
-        }
-        
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(items[position])
-        }
-        
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(inflateRow(parent))
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(items[position])
         override fun getItemCount() = items.size
-        
+
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val row = FoodRow(itemView)
+
             fun bind(food: FoodProduct) {
-                itemView.findViewById<android.widget.TextView>(R.id.food_name).text = food.name
-                itemView.findViewById<android.widget.TextView>(R.id.food_brand).text = food.brand ?: ""
-                itemView.findViewById<android.widget.TextView>(R.id.food_nutrition).text = 
-                    "${food.nutrition.calories.toInt()} cal, ${food.nutrition.carbohydrate.toInt()}g carbs"
-                
+                row.title.text = food.name
+                row.setText(row.subtitle, listOfNotNull(food.brand, basisLabel(food)).joinToString(" · "))
+                row.bindMacros(food.nutrition)
+                row.setText(row.meta, null)
+                row.setAction(row.primary, R.drawable.ic_edit, rh.gs(R.string.meal_logger_edit_named, food.name)) { onEditClicked(food) }
+                row.setAction(row.secondary, R.drawable.ic_ml_delete, rh.gs(R.string.meal_logger_delete_custom_named, food.name)) {
+                    onRemoveClicked(food)
+                }
                 itemView.setOnClickListener { onFoodClicked(food) }
-                itemView.findViewById<View>(R.id.edit_custom_food_button).setOnClickListener { 
-                    onEditClicked(food) 
-                }
-                itemView.findViewById<View>(R.id.remove_custom_food_button).setOnClickListener { 
-                    onRemoveClicked(food) 
-                }
             }
         }
     }
@@ -2633,87 +2661,58 @@ class MealLoggerFragment : DaggerFragment() {
             notifyDataSetChanged()
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_meal_component, parent, false)
-            return ViewHolder(view)
-        }
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(items[position], position)
-        }
-
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(inflateRow(parent))
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(items[position], position)
         override fun getItemCount() = items.size
 
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-            fun bind(component: MealComponent, position: Int) {
-                itemView.findViewById<android.widget.TextView>(R.id.component_name).text = component.name
-                itemView.findViewById<android.widget.TextView>(R.id.component_quantity).text = component.quantityUnit
-                itemView.findViewById<android.widget.TextView>(R.id.component_nutrition).text = 
-                    "${component.nutrition.calories.toInt()} cal, ${component.nutrition.carbohydrate.toInt()}g carbs"
+            private val row = FoodRow(itemView)
 
-                itemView.setOnClickListener { onItemClicked(position, component) }
-                itemView.findViewById<View>(R.id.remove_component_button).setOnClickListener {
+            fun bind(component: MealComponent, position: Int) {
+                row.title.text = component.name
+                row.setText(row.subtitle, component.quantityUnit)
+                row.bindMacros(component.getTotalNutrition())
+                row.setText(row.meta, null)
+                row.setAction(row.primary, null)
+                row.setAction(row.secondary, R.drawable.ic_ml_close, rh.gs(R.string.meal_logger_remove_component_named, component.name)) {
                     onRemoveClicked(position, component)
                 }
+                itemView.setOnClickListener { onItemClicked(position, component) }
             }
         }
     }
-    
+
     inner class RecentMealsAdapter(
         private val onMealClicked: (MealEntry) -> Unit,
         private val onEditClicked: (MealEntry) -> Unit
     ) : RecyclerView.Adapter<RecentMealsAdapter.ViewHolder>() {
-        
+
         private var items: List<MealEntry> = emptyList()
-        
+
         fun submitList(list: List<MealEntry>) {
             items = list
             notifyDataSetChanged()
         }
-        
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_recent_meal, parent, false)
-            return ViewHolder(view)
-        }
-        
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            holder.bind(items[position])
-        }
-        
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ViewHolder(inflateRow(parent))
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) = holder.bind(items[position])
         override fun getItemCount() = items.size
-        
+
         inner class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val row = FoodRow(itemView)
+
             fun bind(meal: MealEntry) {
-                val adjustedNutrition = meal.getAdjustedNutrition()
-                
-                itemView.findViewById<android.widget.TextView>(R.id.meal_name).text = meal.name
-                itemView.findViewById<android.widget.TextView>(R.id.meal_nutrition).text = 
-                    "${adjustedNutrition.calories.toInt()} cal, ${adjustedNutrition.carbohydrate.toInt()}g carbs"
-                
-                // Format time
-                val timeFormat = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
-                itemView.findViewById<android.widget.TextView>(R.id.meal_time).text = 
-                    timeFormat.format(Date(meal.timestamp))
-                
-                // Show insulin info if present
-                val insulinText = itemView.findViewById<android.widget.TextView>(R.id.meal_insulin)
-                val insulinEntries = meal.insulinEntries
-                if (!insulinEntries.isNullOrEmpty()) {
-                    val insulinSummary = insulinEntries.joinToString(" + ") { entry ->
-                        "${String.format(Locale.US, "%.1f", entry.units)}U ${entry.insulinType}"
-                    }
-                    insulinText.text = "💉 $insulinSummary"
-                    insulinText.visibility = View.VISIBLE
-                } else {
-                    insulinText.visibility = View.GONE
+                row.title.text = meal.name
+                row.setText(row.subtitle, SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(meal.timestamp)))
+                row.bindMacros(meal.getAdjustedNutrition())
+                // Recorded injections are history for this meal, not a suggestion.
+                val insulinSummary = meal.insulinEntries?.takeIf { it.isNotEmpty() }?.joinToString(" + ") { entry ->
+                    "${String.format(Locale.US, "%.1f", entry.units)} U ${entry.insulinType}"
                 }
-                
+                row.setText(row.meta, insulinSummary)
+                row.setAction(row.primary, null)
+                row.setAction(row.secondary, R.drawable.ic_edit, rh.gs(R.string.meal_logger_edit_named, meal.name)) { onEditClicked(meal) }
                 itemView.setOnClickListener { onMealClicked(meal) }
-                itemView.findViewById<View>(R.id.edit_button).setOnClickListener { 
-                    onEditClicked(meal) 
-                }
             }
         }
     }

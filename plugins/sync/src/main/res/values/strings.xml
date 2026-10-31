@@ -346,8 +346,57 @@
     <string name="description_meal_logger">Log meals with barcode scanning and food database. Uploads nutrition to Nightscout.</string>
     
     <!-- Meal Logger UI -->
-    <string name="meal_logger_ready">Ready to log meals</string>
-    <string name="meal_logger_local_journal">Local journal</string>
+    <!-- Redesigned Meal Logger screen -->
+    <string name="meal_logger_chip_injection">Injection taken</string>
+    <string name="meal_logger_chip_workout">Workout</string>
+    <string name="meal_logger_chip_checkin">Check-in</string>
+    <string name="meal_logger_history_description">Open journal history</string>
+    <string name="meal_logger_export_description">Export journal to a file</string>
+    <string name="meal_logger_search_databases">Search food databases</string>
+    <string name="meal_logger_create_custom_food_description">Create a custom food</string>
+    <string name="meal_logger_quick_glucose_description">Log one glucose tablet</string>
+    <string name="meal_logger_quantity_unit">Quantity unit</string>
+    <string name="meal_logger_log_food">Log food</string>
+    <string name="meal_logger_save_favorite_meal">Save as favorite</string>
+    <string name="meal_logger_saved">Saved</string>
+    <string name="meal_logger_saved_matches">Saved matches</string>
+    <string name="meal_logger_tab_recent">Recent</string>
+    <string name="meal_logger_tab_meals">Meals</string>
+    <string name="meal_logger_tab_foods">Foods</string>
+    <string name="meal_logger_tab_my_foods">My foods</string>
+    <string name="meal_logger_show_more">Show more</string>
+    <string name="meal_logger_empty_recent">No recent meals yet. Logged meals appear here.</string>
+    <string name="meal_logger_empty_meals">No favorite meals yet. Build a meal and tap Save as favorite.</string>
+    <string name="meal_logger_empty_foods">No favorite foods yet. Tap the heart on any food.</string>
+    <string name="meal_logger_empty_my_foods">No custom foods yet. Tap Custom food to create one.</string>
+    <string name="meal_logger_empty_matches">No saved items match \"%1$s\". Tap Search to check the databases.</string>
+    <string name="meal_logger_results_title">Database results for \"%1$s\"</string>
+    <string name="meal_logger_results_loaded">%1$d results</string>
+    <string name="meal_logger_results_partial">Some sources were unavailable: %1$s</string>
+    <string name="meal_logger_tile_kcal">kcal</string>
+    <string name="meal_logger_tile_carbs">carbs</string>
+    <string name="meal_logger_tile_protein">protein</string>
+    <string name="meal_logger_tile_fat">fat</string>
+    <string name="meal_logger_tile_kcal_value">%.0f</string>
+    <string name="meal_logger_tile_gram_value">%.1f g</string>
+    <string name="meal_logger_tile_kcal_description">%.0f kilocalories</string>
+    <string name="meal_logger_tile_gram_description">%2$.1f grams %1$s</string>
+    <string name="meal_logger_macro_line">%1$.0f kcal · %2$.0f g carbs · %3$.0f g protein · %4$.0f g fat</string>
+    <string name="meal_logger_macro_line_description">%1$.0f kilocalories, %2$.0f grams carbs, %3$.0f grams protein, %4$.0f grams fat</string>
+    <string name="meal_logger_net_carbs_value">Net carbs %.1f g</string>
+    <string name="meal_logger_fiber_value">Fiber %.1f g</string>
+    <string name="meal_logger_sugar_value">Sugar %.1f g</string>
+    <string name="meal_logger_edit_named">Edit %1$s</string>
+    <string name="meal_logger_remove_favorite_named">Remove %1$s from favorites</string>
+    <string name="meal_logger_add_favorite_named">Add %1$s to favorites</string>
+    <string name="meal_logger_delete_custom_named">Delete custom food %1$s</string>
+    <string name="meal_logger_remove_component_named">Remove %1$s from meal</string>
+    <string name="meal_logger_delete_custom_title">Delete custom food?</string>
+    <string name="meal_logger_delete_custom_message">\"%1$s\" will be deleted from My foods. Logged meals that used it are not changed.</string>
+    <string name="meal_logger_delete">Delete</string>
+    <string name="meal_logger_custom_food_deleted">%1$s deleted</string>
+    <string name="meal_logger_basis_per_100g">per 100 g</string>
+    <string name="meal_logger_basis_per_serving">per %1$s</string>
     <string name="meal_logger_no_backup">No journal export yet. Records stay on this phone.</string>
     <string name="meal_logger_last_backup">Last export: %1$s</string>
     <string name="meal_logger_record_injection">Record injection taken</string>
@@ -376,46 +425,31 @@
     <string name="meal_logger_history_title">Local history (newest first)</string>
     <string name="meal_logger_export_done">Journal exported</string>
     <string name="meal_logger_search_food">Search Food</string>
-    <string name="meal_logger_search_hint">Search food database…</string>
+    <string name="meal_logger_search_hint">Search foods and meals</string>
     <string name="meal_logger_search">Search</string>
-    <string name="meal_logger_scan_barcode">Scan Barcode</string>
+    <string name="meal_logger_scan_barcode">Scan barcode</string>
     <string name="meal_logger_scan_instruction">Point camera at barcode</string>
     <string name="meal_logger_searching">Searching…</string>
     <string name="meal_logger_looking_up_barcode">Looking up barcode…</string>
     <string name="meal_logger_product_found">Product found</string>
     <string name="meal_logger_no_results">No results found</string>
-    <string name="meal_logger_found_results">Found %1$d results</string>
-    <string name="meal_logger_search_results">Search Results</string>
     <string name="meal_logger_enter_search_query">Enter a search term</string>
     <string name="meal_logger_clear_search">Clear search</string>
     
     <!-- Food Details -->
     <string name="meal_logger_per_100g">Per 100g</string>
     <string name="meal_logger_per_serving">Per serving (%s)</string>
-    <string name="meal_logger_calories_format">Calories: %.0f kcal</string>
-    <string name="meal_logger_carbs_format">Carbs: %.1fg</string>
-    <string name="meal_logger_protein_format">Protein: %.1fg</string>
-    <string name="meal_logger_fat_format">Fat: %.1fg</string>
-    <string name="meal_logger_net_carbs_format">Net Carbs: %.1fg</string>
-    <string name="meal_logger_fiber_format">Fiber: %.1fg</string>
-    <string name="meal_logger_sugar_format">Sugar: %.1fg</string>
     <string name="meal_logger_quantity">Quantity</string>
-    <string name="meal_logger_add_to_meal">Add to Meal</string>
+    <string name="meal_logger_add_to_meal">Add to meal</string>
     <string name="meal_logger_update_meal_item">Update</string>
     <string name="meal_logger_select_food_first">Select a food item first</string>
     <string name="meal_logger_added_to_meal">Added %1$s to meal</string>
     
     <!-- Meal Composition -->
-    <string name="meal_logger_current_meal">Meal</string>
+    <string name="meal_logger_current_meal">Current meal</string>
     <string name="meal_logger_meal_name_hint">Meal name (optional)</string>
     <string name="meal_logger_notes_hint">Notes (optional)</string>
     <string name="meal_logger_composed_meal">Composed Meal</string>
-    <string name="meal_logger_total_calories">Total: %.0f cal</string>
-    <string name="meal_logger_total_carbs">Carbs: %.1fg</string>
-    <string name="meal_logger_total_protein">Protein: %.1fg</string>
-    <string name="meal_logger_total_fat">Fat: %.1fg</string>
-    <string name="meal_logger_total_net_carbs">Net Carbs: %.1fg</string>
-    <string name="meal_logger_edit_meal">SAVE</string>
     <string name="meal_logger_clear">Clear</string>
     <string name="meal_logger_no_food_selected">No food selected</string>
     <string name="meal_logger_log_now">Log Now</string>
@@ -425,7 +459,7 @@
     
     <!-- Logging -->
     <string name="meal_logger_logging_meal">Logging meal…</string>
-    <string name="meal_logger_log_meal">Log Meal</string>
+    <string name="meal_logger_log_meal">Log meal</string>
     <string name="meal_logger_log_confirm_title">Log %1$s?</string>
     <string name="meal_logger_meal_logged_success">Meal logged successfully!</string>
     <string name="meal_logger_error">Error: %1$s</string>
@@ -433,15 +467,10 @@
     <string name="meal_logger_time_now">Now</string>
     
     <!-- Favorites -->
-    <string name="meal_logger_favorite_meals">Favorite Meals</string>
-    <string name="meal_logger_favorite_foods">Favorite Foods</string>
     <string name="meal_logger_log_favorite_meal">Log Favorite Meal?</string>
     <string name="meal_logger_log_favorite_meal_message">Log \"%1$s\" now?</string>
-    <string name="meal_logger_add_favorite">Add to favorites</string>
-    <string name="meal_logger_remove_favorite">Remove from favorites</string>
     <string name="meal_logger_remove_component">Remove from meal</string>
     <string name="meal_logger_component_removed">%1$s removed from meal</string>
-    <string name="meal_logger_edit_favorite">Edit favorite meal</string>
     <string name="meal_logger_added_to_favorites">%1$s added to favorites</string>
     <string name="meal_logger_removed_from_favorites">%1$s removed from favorites</string>
     <string name="meal_logger_favorite_loaded">Favorite loaded - adjust quantity and log</string>
@@ -500,7 +529,6 @@
     <string name="meal_logger_insulin_suggested">Suggested: %.1f U</string>
     
     <!-- Recent Meals -->
-    <string name="meal_logger_recent_meals">Recent Meals</string>
     <string name="meal_logger_recent_meals_edit">Tap to log again; use the pencil to edit</string>
     <string name="meal_logger_recent_meals_empty">No recent meals</string>
     <string name="meal_logger_edit_meal_title">Edit Meal</string>
@@ -510,8 +538,8 @@
     
     <!-- Custom Food -->
     <string name="meal_logger_create_custom_food">Create Custom Food</string>
-    <string name="meal_logger_create_custom_food_short">Custom Food</string>
-    <string name="meal_logger_quick_glucose">Glucose</string>
+    <string name="meal_logger_create_custom_food_short">Custom food</string>
+    <string name="meal_logger_quick_glucose">Glucose tab</string>
     <string name="meal_logger_glucose_logged">Logged 4g Lift glucose tablet</string>
     <string name="meal_logger_custom_food_basic_info">Basic Information</string>
     <string name="meal_logger_custom_food_name">Food Name *</string>
@@ -533,7 +561,6 @@
     <string name="meal_logger_custom_food_name_required">Food name is required</string>
     <string name="meal_logger_custom_food_carbs_required">Carbs value is required</string>
     <string name="meal_logger_custom_food_created">Custom food \"%1$s\" created</string>
-    <string name="meal_logger_custom_foods">Custom Foods</string>
     <string name="meal_logger_edit_custom_food">Edit Custom Food</string>
 
     <!-- Food search sources -->
@@ -546,7 +573,6 @@
     <string name="meal_logger_food_sources_summary">Every search combines your saved foods, USDA FoodData Central, Open Food Facts, and FatSecret when its credentials are set. Duplicates are merged and the best matches are listed first.</string>
     <string name="meal_logger_usda_api_key_title">USDA API key (optional)</string>
     <string name="meal_logger_usda_api_key_summary">Without a key, USDA allows only a few searches per hour. Get a free key at fdc.nal.usda.gov/api-key-signup and paste it here.</string>
-    <string name="meal_logger_search_partial">%1$s\nSome sources were unavailable:\n%2$s</string>
     
     <string name="meal_logger_fatsecret_category">FatSecret (optional)</string>
     <string name="meal_logger_fatsecret_title">FatSecret</string>

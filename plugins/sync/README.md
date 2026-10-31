@@ -2,8 +2,8 @@
 
 Meal Logger saves new meals, injections, workouts, and check-ins in a private SQLite
 database in the phone's no-backup app storage. Saving a meal no longer uploads it to Nightscout or
-automatically requests an AI suggestion. Injections recorded with **Record injection
-taken** also create/update an AAPS treatment, affecting displayed IOB but never
+automatically requests an AI suggestion. Injections recorded with the **Injection taken**
+chip (dialog: **Record injection taken**) also create/update an AAPS treatment, affecting displayed IOB but never
 delivering insulin. The per-injection **Include in loop IOB** control is off by
 default; enabling it can change automated insulin delivery. AAPS may sync
 treatments to Nightscout if NSClient is configured to upload them. Do not
@@ -16,13 +16,18 @@ and may default restored treatments to included in the loop.
 Optional AI dose previews must be explicitly enabled and requested; those previews
 send the selected meal and context to the configured external service.
 
-Tap a favorite or recent meal to log a new copy with its saved portions, or use
-the edit control to adjust a template. The History button opens the local journal;
+The screen is search-first. Journal actions (injection, workout, check-in, history,
+export) are chips at the top. Typing in the search field filters the **Saved** tabs
+(Recent, Meals, Foods, My foods) immediately; tapping **Search** or the keyboard's
+search key also queries the food databases, shown separately under **Database results**.
+Tap a recent or favorite meal to log a new copy with its saved portions, or use
+the edit control to adjust it. Deleting a custom food asks for confirmation. The
+History chip opens the local journal;
 injections, meals, workouts, and check-ins can be corrected there. Workout start
 and finish are saved to the same event.
 
 On first use, the journal imports the **five most recent meals** from the old
-preferences cache. Older Nightscout meals are **not** imported. The Export button
+preferences cache. Older Nightscout meals are **not** imported. The Export chip
 lets you choose a date range and a JSON file location using Android's document
 picker. The export includes journal events and read-only CGM, AAPS bolus, temporary
 basal, and extended-bolus records. It does **not** reconstruct the scheduled basal
