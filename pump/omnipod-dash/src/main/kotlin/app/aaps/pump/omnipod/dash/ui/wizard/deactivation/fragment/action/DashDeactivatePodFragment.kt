@@ -7,6 +7,7 @@ import androidx.annotation.IdRes
 import app.aaps.pump.omnipod.common.R
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.fragment.action.DeactivatePodFragment
 import app.aaps.pump.omnipod.common.ui.wizard.deactivation.viewmodel.action.DeactivatePodViewModel
+import app.aaps.pump.omnipod.dash.ui.wizard.deactivation.viewmodel.action.DashDeactivatePodViewModel
 
 class DashDeactivatePodFragment : DeactivatePodFragment() {
 
@@ -40,6 +41,19 @@ class DashDeactivatePodFragment : DeactivatePodFragment() {
             if (result?.success == true) {
                 activity?.finish()
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A stale wizard (e.g. a second instance opened while the pod was being deactivated)
+        // has nothing left to deactivate; close it instead of offering a command that can only fail.
+        val deactivatePodViewModel = viewModel as DashDeactivatePodViewModel
+        if (deactivatePodViewModel.actionResultLiveData.value == null &&
+            deactivatePodViewModel.isActionExecutingLiveData.value != true &&
+            !deactivatePodViewModel.hasPodToDeactivate()
+        ) {
+            activity?.finish()
         }
     }
 }

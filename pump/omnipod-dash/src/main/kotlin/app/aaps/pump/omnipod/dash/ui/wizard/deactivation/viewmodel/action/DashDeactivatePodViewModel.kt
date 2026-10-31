@@ -37,6 +37,8 @@ class DashDeactivatePodViewModel @Inject constructor(
         )
     }
 
+    fun hasPodToDeactivate(): Boolean = podStateManager.bluetoothAddress != null || podStateManager.ltk != null
+
     override fun discardPod() {
         podStateManager.reset()
         rxBus.send(EventDismissNotification(Notification.OMNIPOD_POD_FAULT))

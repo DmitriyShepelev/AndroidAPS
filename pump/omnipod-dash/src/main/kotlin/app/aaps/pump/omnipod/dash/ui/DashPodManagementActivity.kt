@@ -13,6 +13,7 @@ import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.ui.activities.TranslatedDaggerAppCompatActivity
 import app.aaps.core.ui.dialogs.OKDialog
+import app.aaps.core.ui.elements.SingleClickButton
 import app.aaps.core.ui.extensions.toVisibility
 import app.aaps.pump.omnipod.common.queue.command.CommandPlayTestBeep
 import app.aaps.pump.omnipod.common.ui.wizard.activation.PodActivationWizardActivity
@@ -66,7 +67,14 @@ class DashPodManagementActivity : TranslatedDaggerAppCompatActivity() {
         }
 
         binding.buttonDeactivatePod.setOnClickListener {
-            startActivity(Intent(this, DashPodDeactivationWizardActivity::class.java))
+            // SingleClickButton force-re-enables itself after its refraction period, which can
+            // override refreshButtons() if the deactivation finished within that window.
+            binding.buttonDeactivatePod.postDelayed(::refreshButtons, SingleClickButton.BUTTON_REFRACTION_PERIOD)
+            if (hasPodToDeactivate()) {
+                startActivity(Intent(this, DashPodDeactivationWizardActivity::class.java))
+            } else {
+                refreshButtons()
+            }
         }
 
         binding.buttonDiscardPod.setOnClickListener {
@@ -133,7 +141,7 @@ class DashPodManagementActivity : TranslatedDaggerAppCompatActivity() {
         binding.buttonDiscardPod.visibility = discardButtonEnabled.toVisibility()
 
         binding.buttonActivatePod.isEnabled = podStateManager.activationProgress.isBefore(ActivationProgress.COMPLETED)
-        binding.buttonDeactivatePod.isEnabled = podStateManager.bluetoothAddress != null || podStateManager.ltk != null
+        binding.buttonDeactivatePod.isEnabled = hasPodToDeactivate()
 
         if (podStateManager.activationProgress.isAtLeast(ActivationProgress.PHASE_1_COMPLETED)) {
             if (commandQueue.isCustomCommandInQueue(CommandPlayTestBeep::class.java)) {
@@ -152,6 +160,8 @@ class DashPodManagementActivity : TranslatedDaggerAppCompatActivity() {
             binding.buttonDiscardPod.isEnabled = true
         }
     }
+
+    private fun hasPodToDeactivate(): Boolean = podStateManager.bluetoothAddress != null || podStateManager.ltk != null
 
     private fun displayErrorDialog(title: String, message: String, @Suppress("SameParameterValue") withSound: Boolean) {
         uiInteraction.runAlarm(message, title, if (withSound) app.aaps.core.ui.R.raw.boluserror else 0)
