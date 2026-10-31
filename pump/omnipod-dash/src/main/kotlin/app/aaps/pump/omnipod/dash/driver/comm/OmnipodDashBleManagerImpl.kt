@@ -36,6 +36,8 @@ import app.aaps.pump.omnipod.dash.driver.comm.session.NotConnected
 import app.aaps.pump.omnipod.dash.driver.comm.session.Session
 import app.aaps.pump.omnipod.dash.driver.event.PodEvent
 import app.aaps.pump.omnipod.dash.driver.pod.command.base.Command
+import app.aaps.pump.omnipod.dash.driver.pod.response.AlarmStatusResponse
+import app.aaps.pump.omnipod.dash.driver.pod.response.NakResponse
 import app.aaps.pump.omnipod.dash.driver.pod.response.Response
 import app.aaps.pump.omnipod.dash.driver.pod.state.OmnipodDashPodStateManager
 import io.reactivex.rxjava3.core.Observable
@@ -94,17 +96,23 @@ class OmnipodDashBleManagerImpl @Inject constructor(
                     emitter.tryOnError(MessageIOException("XXX random failure to test unconfirmed commands"))
                     return@create
                 }*/
-                when (val readResult = session.readAndAckResponse()) {
-                    is CommandReceiveSuccess ->
-                        emitter.onNext(PodEvent.ResponseReceived(cmd, readResult.result))
-
-                    is CommandAckError       ->
-                        emitter.onNext(PodEvent.ResponseReceived(cmd, readResult.result))
-
+                val response = when (val readResult = session.readAndAckResponse()) {
+                    is CommandReceiveSuccess -> readResult.result
+                    is CommandAckError       -> readResult.result
                     is CommandReceiveError   -> {
                         emitter.tryOnError(MessageIOException("Could not read response: $readResult"))
                         return@create
                     }
+                }
+                emitter.onNext(PodEvent.ResponseReceived(cmd, response))
+                if (!responseType.isInstance(response)) {
+                    val message = when (response) {
+                        is AlarmStatusResponse -> "Pod alarm: ${response.alarmType} (status: ${response.podStatus})"
+                        is NakResponse         -> "Pod rejected command: ${response.nakErrorType} (status: ${response.podStatus})"
+                        else                   -> "Unexpected pod response: expected ${responseType.simpleName}, got ${response::class.simpleName}"
+                    }
+                    emitter.tryOnError(MessageIOException(message))
+                    return@create
                 }
                 emitter.onComplete()
             } catch (ex: Exception) {

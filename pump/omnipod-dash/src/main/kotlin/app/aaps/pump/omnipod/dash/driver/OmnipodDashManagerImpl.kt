@@ -358,7 +358,10 @@ class OmnipodDashManagerImpl @Inject constructor(
                 observeSendSetUniqueIdCommand.doOnComplete(ActivationProgressUpdater(ActivationProgress.SET_UNIQUE_ID))
             )
         }
-        if (podStateManager.activationProgress.isBefore(ActivationProgress.GOT_POD_VERSION)) {
+        if (podStateManager.activationProgress.isBefore(ActivationProgress.GOT_POD_VERSION) ||
+            (podStateManager.activationProgress.isBefore(ActivationProgress.SET_UNIQUE_ID) &&
+                (podStateManager.lotNumber == null || podStateManager.podSequenceNumber == null))
+        ) {
             observables.add(
                 observeSendGetVersionCommand.doOnComplete(ActivationProgressUpdater(ActivationProgress.GOT_POD_VERSION))
             )
