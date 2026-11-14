@@ -364,6 +364,7 @@ class MealLoggerFragment : DaggerFragment() {
         binding.journalInjectionButton.setOnClickListener { showInjectionDialog() }
         binding.journalWorkoutButton.setOnClickListener { logWorkout() }
         binding.journalCheckinButton.setOnClickListener { showCheckinDialog() }
+        binding.journalLowButton.setOnClickListener { showLowTreatmentDialog() }
         binding.journalHistoryButton.setOnClickListener { showJournalHistory() }
         binding.journalExportButton.setOnClickListener { chooseExportRange() }
 
@@ -475,24 +476,59 @@ class MealLoggerFragment : DaggerFragment() {
     }
 
     private fun showCheckinDialog(existing: JournalEvent? = null) {
+        val ctx = requireContext()
         val eventId = existing?.id ?: java.util.UUID.randomUUID().toString()
-        val input = android.widget.EditText(requireContext()).apply {
-            hint = rh.gs(R.string.meal_logger_checkin_hint)
-            setText(existing?.data?.optString("note") ?: "")
+        val data = existing?.data
+        var time = existing?.timestamp ?: System.currentTimeMillis()
+        val fields = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
         }
-        val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.meal_logger_record_checkin)
-            .setView(input).setPositiveButton(android.R.string.ok, null)
+        val timeText = android.widget.TextView(ctx).apply { setPadding(0, 16, 0, 16) }
+        val format = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+        fun updateTime() { timeText.text = rh.gs(R.string.meal_logger_entry_time, format.format(Date(time))) }
+        updateTime()
+        timeText.setOnClickListener { showDateTimePicker(time) { time = it; updateTime() } }
+        val hunger = ratingGroup(data?.let { optRating(it, "hunger") })
+        val energy = ratingGroup(data?.let { optRating(it, "energy") })
+        val weight = android.widget.EditText(ctx).apply {
+            hint = rh.gs(R.string.meal_logger_checkin_weight)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            if (data?.has("weightLb") == true) setText(data.optDouble("weightLb").toString())
+        }
+        val note = android.widget.EditText(ctx).apply {
+            hint = rh.gs(R.string.meal_logger_checkin_hint)
+            setText(data?.optString("note") ?: "")
+        }
+        fields.addView(timeText)
+        fields.addView(label(R.string.meal_logger_checkin_hunger))
+        fields.addView(hunger)
+        fields.addView(label(R.string.meal_logger_checkin_energy))
+        fields.addView(energy)
+        fields.addView(weight)
+        fields.addView(note)
+        val dialog = AlertDialog.Builder(ctx).setTitle(R.string.meal_logger_record_checkin)
+            .setView(android.widget.ScrollView(ctx).apply { addView(fields) })
+            .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val note = input.text.toString().trim()
-                if (note.isEmpty()) { input.error = rh.gs(R.string.meal_logger_checkin_hint); return@setOnClickListener }
+                val entry = JSONObject().put("note", note.text.toString().trim())
+                selectedRating(hunger)?.let { entry.put("hunger", it) }
+                selectedRating(energy)?.let { entry.put("energy", it) }
+                val weightText = weight.text.toString().trim()
+                if (weightText.isNotEmpty()) {
+                    val pounds = weightText.toDoubleOrNull()?.takeIf { it.isFinite() }
+                    if (pounds == null) { weight.error = rh.gs(R.string.meal_logger_checkin_weight); return@setOnClickListener }
+                    entry.put("weightLb", pounds)
+                }
+                runCatching { JournalValidation.validateCheckin(entry) }.onFailure {
+                    Toast.makeText(ctx, it.message, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 button.isEnabled = false
-                mealLoggerPlugin.saveJournalEvent(
-                    "checkin", existing?.timestamp ?: System.currentTimeMillis(),
-                    JSONObject().put("note", note), eventId, isEdit = existing != null
-                ) { saved ->
+                mealLoggerPlugin.saveJournalEvent(JournalValidation.TYPE_CHECKIN, time, entry, eventId, isEdit = existing != null) { saved ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
                     saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_local_saved)); dialog.dismiss() }
                         .onFailure { button.isEnabled = true; showError(it.message ?: "Could not save check-in") }
@@ -501,6 +537,131 @@ class MealLoggerFragment : DaggerFragment() {
         }
         dialog.show()
     }
+
+    private fun showLowTreatmentDialog(existing: JournalEvent? = null) {
+        val ctx = requireContext()
+        val eventId = existing?.id ?: java.util.UUID.randomUUID().toString()
+        val data = existing?.data
+        var time = existing?.timestamp ?: System.currentTimeMillis()
+        val fields = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+        }
+        val timeText = android.widget.TextView(ctx).apply { setPadding(0, 16, 0, 16) }
+        val format = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+        fun updateTime() { timeText.text = rh.gs(R.string.meal_logger_entry_time, format.format(Date(time))) }
+        updateTime()
+        timeText.setOnClickListener { showDateTimePicker(time) { time = it; updateTime() } }
+        val carbs = android.widget.EditText(ctx).apply {
+            hint = rh.gs(R.string.meal_logger_low_carbs)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(data?.optDouble("carbsGrams")?.let(::formatAmount) ?: sp.getString("meal_logger_last_low_carbs", "16"))
+        }
+        val product = android.widget.EditText(ctx).apply {
+            hint = rh.gs(R.string.meal_logger_low_product)
+            setText(data?.optString("product") ?: sp.getString("meal_logger_last_low_product", "Glucose tablets"))
+        }
+        val glucose = android.widget.EditText(ctx).apply {
+            hint = rh.gs(R.string.meal_logger_low_bg)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            if (data?.has("bgMgdl") == true) setText(formatAmount(data.optDouble("bgMgdl")))
+        }
+        val reasonLabels = listOf(R.string.meal_logger_low_reason_low, R.string.meal_logger_low_reason_preventive, R.string.meal_logger_low_reason_unknown)
+        val currentReason = data?.optString("reason")?.takeIf { it in JournalValidation.LOW_TREATMENT_REASONS } ?: "unknown"
+        val reason = android.widget.RadioGroup(ctx)
+        JournalValidation.LOW_TREATMENT_REASONS.forEachIndexed { i, value ->
+            reason.addView(android.widget.RadioButton(ctx).apply {
+                id = View.generateViewId()
+                text = rh.gs(reasonLabels[i])
+                tag = value
+                isChecked = value == currentReason
+            })
+        }
+        fields.addView(timeText)
+        fields.addView(carbs)
+        fields.addView(product)
+        fields.addView(glucose)
+        fields.addView(reason)
+        fields.addView(android.widget.TextView(ctx).apply {
+            text = rh.gs(R.string.meal_logger_low_journal_only)
+            textSize = 12f
+            setPadding(0, 16, 0, 0)
+        })
+        val dialog = AlertDialog.Builder(ctx).setTitle(R.string.meal_logger_record_low)
+            .setView(android.widget.ScrollView(ctx).apply { addView(fields) })
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val grams = carbs.text.toString().trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+                if (grams == null) { carbs.error = rh.gs(R.string.meal_logger_low_carbs); return@setOnClickListener }
+                val entry = JSONObject().put("carbsGrams", grams).put("product", product.text.toString().trim())
+                    .put("reason", reason.findViewById<View>(reason.checkedRadioButtonId)?.tag as? String ?: "unknown")
+                data?.optBoolean("quick")?.takeIf { it }?.let { entry.put("quick", true) }
+                val glucoseText = glucose.text.toString().trim()
+                if (glucoseText.isNotEmpty()) {
+                    val mgdl = glucoseText.toDoubleOrNull()?.takeIf { it.isFinite() }
+                    if (mgdl == null) { glucose.error = rh.gs(R.string.meal_logger_low_bg); return@setOnClickListener }
+                    entry.put("bgMgdl", mgdl)
+                }
+                runCatching { JournalValidation.validateLowTreatment(entry) }.onFailure {
+                    Toast.makeText(ctx, it.message, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                button.isEnabled = false
+                mealLoggerPlugin.saveJournalEvent(JournalValidation.TYPE_LOW_TREATMENT, time, entry, eventId, isEdit = existing != null) { saved ->
+                    if (_binding == null || !isAdded) return@saveJournalEvent
+                    saved.onSuccess {
+                        if (existing == null) {
+                            sp.putString("meal_logger_last_low_carbs", formatAmount(grams))
+                            sp.putString("meal_logger_last_low_product", entry.getString("product"))
+                        }
+                        showStatus(rh.gs(R.string.meal_logger_local_saved))
+                        dialog.dismiss()
+                    }.onFailure { button.isEnabled = true; showError(it.message ?: "Could not save low treatment") }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    /** Rating 1–5 with a leading "–" choice meaning not rated. */
+    private fun ratingGroup(selected: Int?): android.widget.RadioGroup {
+        val ctx = requireContext()
+        return android.widget.RadioGroup(ctx).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            (0..5).forEach { value ->
+                addView(android.widget.RadioButton(ctx).apply {
+                    id = View.generateViewId()
+                    text = if (value == 0) "–" else value.toString()
+                    tag = value
+                    isChecked = (selected ?: 0) == value
+                })
+            }
+        }
+    }
+
+    private fun selectedRating(group: android.widget.RadioGroup): Int? =
+        (group.findViewById<View>(group.checkedRadioButtonId)?.tag as? Int)?.takeIf { it in 1..5 }
+
+    private fun optRating(data: JSONObject, key: String): Int? =
+        if (data.has(key)) data.optInt(key).takeIf { it in 1..5 } else null
+
+    private fun label(text: Int) = android.widget.TextView(requireContext()).apply {
+        this.text = rh.gs(text)
+        setPadding(0, 16, 0, 0)
+    }
+
+    private fun formatAmount(value: Double): String =
+        if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+
+    private fun checkinSummary(data: JSONObject): String = listOfNotNull(
+        optRating(data, "hunger")?.let { "hunger $it/5" },
+        optRating(data, "energy")?.let { "energy $it/5" },
+        data.optDouble("weightLb").takeIf { data.has("weightLb") && !it.isNaN() }?.let { "${formatAmount(it)} lb" },
+        data.optString("note").takeIf { it.isNotBlank() }
+    ).joinToString(" · ")
 
     private fun showJournalHistory() {
         mealLoggerPlugin.listJournalEvents { result ->
@@ -517,6 +678,9 @@ class MealLoggerFragment : DaggerFragment() {
                         "injection" -> "${event.data.optString("insulinType")}: ${event.data.optDouble("units")} U${if (event.data.optString("aapsLinkState") == "pending") " (AAPS pending; tap to retry)" else ""}"
                         "workout" -> event.data.optString("name") +
                             (workoutDurationMinutes(event)?.let { " ($it min)" } ?: "")
+                        JournalValidation.TYPE_CHECKIN -> "Check-in: ${checkinSummary(event.data)}"
+                        JournalValidation.TYPE_LOW_TREATMENT -> "Low treatment: ${formatAmount(event.data.optDouble("carbsGrams"))} g ${event.data.optString("product")}" +
+                            (if (event.data.has("bgMgdl")) " (BG ${formatAmount(event.data.optDouble("bgMgdl"))})" else "")
                         else -> event.data.optString("note")
                     }
                     "${timeFormat.format(Date(event.timestamp))}  $description"
@@ -529,6 +693,7 @@ class MealLoggerFragment : DaggerFragment() {
                                 ?: showError("Could not read saved meal")
                             "injection" -> showInjectionDialog(event)
                             "checkin" -> showCheckinDialog(event)
+                            JournalValidation.TYPE_LOW_TREATMENT -> showLowTreatmentDialog(event)
                             "workout" -> showWorkoutEditDialog(event)
                         }
                     }.setNegativeButton(android.R.string.cancel, null).create()
@@ -2174,63 +2339,14 @@ class MealLoggerFragment : DaggerFragment() {
             .show()
     }
     
-    /**
-     * Log a quick glucose tablet (4g Lift glucose tablet)
-     * Per 100g: Calories 15 kcal, Carbs 4.0g, Protein 0.0g, Fat 0.0g, Fiber 0.0g, Sugar 4.0g
-     * For 4g serving: Calories 0.6 kcal, Carbs 0.16g
-     * 
-     * However, based on the UI screenshot, a Lift glucose tablet is 4g and contains 4g carbs,
-     * which means each tablet is essentially pure glucose. 
-     * The "Per 100g" values (15 kcal, 4g carbs) appear to be per-tablet values mislabeled.
-     * A real glucose tablet (4g) with 4g carbs would have ~16 kcal (4g × 4 cal/g).
-     */
+    /** Records one 4 g glucose tablet as a journal-only low treatment (not AAPS carbs). */
     private fun logQuickGlucoseTablet() {
-        // Lift glucose tablet nutrition (per tablet = 4g serving)
-        // Based on the image: 4g carbs, 15 kcal (approximately), 0g protein/fat/fiber, 4g sugar
-        val glucoseNutrition = NutritionData(
-            calories = 15.0,
-            carbohydrate = 4.0,
-            protein = 0.0,
-            totalFat = 0.0,
-            fiber = 0.0,
-            sugar = 4.0
-        )
-        
-        val glucoseProduct = FoodProduct(
-            barcode = "lift-glucose-tablet",
-            name = "Lift glucose tablet",
-            brand = "Lift",
-            servingSize = "4g",
-            servingSizeGrams = 4.0,
-            nutrition = glucoseNutrition,
-            nutritionPer100g = NutritionData(
-                calories = 375.0,  // 15 kcal × 25 = 375 kcal per 100g
-                carbohydrate = 100.0,  // 4g × 25 = 100g per 100g (pure glucose)
-                protein = 0.0,
-                totalFat = 0.0,
-                fiber = 0.0,
-                sugar = 100.0
-            )
-        )
-        
-        val mealEntry = MealEntry(
-            name = "Lift glucose tablet",
-            barcode = glucoseProduct.barcode,
-            servingSize = 1.0,
-            servingUnit = "4 grams",
-            nutrition = glucoseNutrition,
-            source = MealSource.MANUAL,
-            timestamp = System.currentTimeMillis()
-        )
-        
-        // Log the meal directly (skip confirmation dialog for quick action)
-        mealLoggerPlugin.logMeal(mealEntry) { success, error ->
-            if (_binding == null || !isAdded) return@logMeal
-            if (success) {
-                Toast.makeText(context, rh.gs(R.string.meal_logger_glucose_logged), Toast.LENGTH_SHORT).show()
-            } else {
-                showError(error ?: "Failed to log glucose tablet")
-            }
+        val entry = JSONObject().put("carbsGrams", 4).put("product", "Lift glucose tablet")
+            .put("reason", "unknown").put("quick", true)
+        mealLoggerPlugin.saveJournalEvent(JournalValidation.TYPE_LOW_TREATMENT, System.currentTimeMillis(), entry) { saved ->
+            if (_binding == null || !isAdded) return@saveJournalEvent
+            saved.onSuccess { Toast.makeText(context, rh.gs(R.string.meal_logger_glucose_logged), Toast.LENGTH_SHORT).show() }
+                .onFailure { showError(it.message ?: "Failed to record glucose tablet") }
         }
     }
 

@@ -354,7 +354,7 @@
     <string name="meal_logger_export_description">Export journal to a file</string>
     <string name="meal_logger_search_databases">Search food databases</string>
     <string name="meal_logger_create_custom_food_description">Create a custom food</string>
-    <string name="meal_logger_quick_glucose_description">Log one glucose tablet</string>
+    <string name="meal_logger_quick_glucose_description">Record one 4 g glucose tablet (journal only)</string>
     <string name="meal_logger_quantity_unit">Quantity unit</string>
     <string name="meal_logger_log_food">Log food</string>
     <string name="meal_logger_save_favorite_meal">Save as favorite</string>
@@ -401,7 +401,20 @@
     <string name="meal_logger_last_backup">Last export: %1$s</string>
     <string name="meal_logger_record_injection">Record injection taken</string>
     <string name="meal_logger_record_workout">Log workout</string>
-    <string name="meal_logger_record_checkin">Add a short check-in</string>
+    <string name="meal_logger_record_checkin">Record check-in</string>
+    <string name="meal_logger_entry_time">Time: %1$s (tap to change)</string>
+    <string name="meal_logger_checkin_hunger">Hunger (1 = not hungry, 5 = very hungry)</string>
+    <string name="meal_logger_checkin_energy">Energy (1 = very low, 5 = very high)</string>
+    <string name="meal_logger_checkin_weight">Weight, lb (optional)</string>
+    <string name="meal_logger_record_low">Record low treatment</string>
+    <string name="meal_logger_chip_low">Low treatment</string>
+    <string name="meal_logger_low_carbs">Fast carbs taken, g</string>
+    <string name="meal_logger_low_product">What was taken</string>
+    <string name="meal_logger_low_bg">Glucose before treatment, mg/dL (optional)</string>
+    <string name="meal_logger_low_reason_low">Low or dropping</string>
+    <string name="meal_logger_low_reason_preventive">Preventive (e.g., before or during a walk)</string>
+    <string name="meal_logger_low_reason_unknown">Not sure</string>
+    <string name="meal_logger_low_journal_only">Journal only: this does not add carbs to AAPS or change the loop.</string>
     <string name="meal_logger_history">History</string>
     <string name="meal_logger_export">Export</string>
     <string name="meal_logger_local_saved">Saved on this phone</string>
@@ -421,7 +434,7 @@
     <string name="meal_logger_workout_start">Start: %1$s (tap to change)</string>
     <string name="meal_logger_workout_duration_hint">Optional: duration in minutes</string>
     <string name="meal_logger_workout_duration_invalid">Enter whole minutes (1–1440) or leave blank</string>
-    <string name="meal_logger_checkin_hint">Energy, hunger, bedtime, or anything unusual</string>
+    <string name="meal_logger_checkin_hint">Note (optional): bedtime, illness, anything unusual</string>
     <string name="meal_logger_empty_history">No journal entries yet</string>
     <string name="meal_logger_history_title">History: tap to edit, hold to delete</string>
     <string name="meal_logger_delete_title">Delete this entry?</string>
@@ -546,7 +559,7 @@
     <string name="meal_logger_create_custom_food">Create Custom Food</string>
     <string name="meal_logger_create_custom_food_short">Custom food</string>
     <string name="meal_logger_quick_glucose">Glucose tab</string>
-    <string name="meal_logger_glucose_logged">Logged 4g Lift glucose tablet</string>
+    <string name="meal_logger_glucose_logged">Recorded a 4 g glucose tablet (journal only)</string>
     <string name="meal_logger_custom_food_basic_info">Basic Information</string>
     <string name="meal_logger_custom_food_name">Food Name *</string>
     <string name="meal_logger_custom_food_brand">Brand (optional)</string>

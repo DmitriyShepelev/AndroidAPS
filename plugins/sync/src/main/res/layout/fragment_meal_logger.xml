@@ -62,6 +62,15 @@
                         app:chipIcon="@drawable/ic_cp_note_24dp" />
 
                     <com.google.android.material.chip.Chip
+                        android:id="@+id/journal_low_button"
+                        style="@style/MealLoggerActionChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/meal_logger_record_low"
+                        android:text="@string/meal_logger_chip_low"
+                        app:chipIcon="@drawable/ic_cp_bolus_carbs" />
+
+                    <com.google.android.material.chip.Chip
                         android:id="@+id/journal_history_button"
                         style="@style/MealLoggerActionChip"
                         android:layout_width="wrap_content"

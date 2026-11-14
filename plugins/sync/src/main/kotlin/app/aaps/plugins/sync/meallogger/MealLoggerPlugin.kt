@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.preference.PreferenceManager
 import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.data.Block
 import app.aaps.core.data.model.DS
 import app.aaps.core.data.model.ICfg
 import app.aaps.core.data.model.TE
@@ -45,6 +46,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -92,6 +94,28 @@ class MealLoggerPlugin @Inject constructor(
     private val CUSTOM_FOODS_KEY = "meal_logger_custom_foods"
     private val RECENT_MEALS_KEY = "meal_logger_recent_meals"
     private val MAX_RECENT_MEALS = 5
+
+    private companion object {
+        const val INJECTION_MARKER = "MealLogger injection:"
+        val EXPORTED_THERAPY_TYPES = setOf(
+            TE.Type.CANNULA_CHANGE, TE.Type.INSULIN_CHANGE, TE.Type.PUMP_BATTERY_CHANGE,
+            TE.Type.SENSOR_CHANGE, TE.Type.SENSOR_STARTED, TE.Type.SENSOR_STOPPED,
+            TE.Type.FINGER_STICK_BG_VALUE, TE.Type.EXERCISE, TE.Type.APS_OFFLINE
+        )
+        const val EXPORT_LIMITATIONS =
+            "Times are epoch milliseconds; ranges are [from, until). " +
+                "profileSwitches schedules already include the profile percentage and timeshift; do not apply them again. " +
+                "scheduledBasalSegments is the AAPS effective scheduled basal in deviceTimeZone (null = unknown, before the first profile switch), " +
+                "not verified pump delivery: the pump rounds rates and may apply a daylight-saving change late. " +
+                "Delivered basal is the scheduled basal unless a temporary basal is active; percent temporary basals are relative to the scheduled rate at each moment. " +
+                "offlineEvents are context: a suspended loop can still deliver scheduled basal; pump suspensions also appear as temporary basals. " +
+                "Do not add an extended bolus and its emulating temporary basal together. " +
+                "New journal injections also create AAPS boluses; an aapsBolus with journalEventId is the same dose as that journal injection, not a second dose. " +
+                "Legacy journal-only injections may have no matching AAPS bolus. Entries with accountInLoop=false are excluded from loop IOB but can affect autosens. " +
+                "lowTreatment events are journal-only (not AAPS carbs) and record what was taken, not that a low occurred. " +
+                "Check-in hunger and energy use 1-5 scales (1 = not hungry / very low energy, 5 = very hungry / very high energy). " +
+                "Meals near the end of the range may lack a full 6-hour glucose window."
+    }
     
     override fun onStart() {
         super.onStart()
@@ -254,7 +278,8 @@ class MealLoggerPlugin @Inject constructor(
                             require(data.getString("name").isNotBlank())
                             if (data.has("endTimestamp")) require(data.getLong("endTimestamp") >= timestamp)
                         }
-                        "checkin" -> require(data.getString("note").isNotBlank())
+                        JournalValidation.TYPE_CHECKIN -> JournalValidation.validateCheckin(data)
+                        JournalValidation.TYPE_LOW_TREATMENT -> JournalValidation.validateLowTreatment(data)
                         else -> throw IllegalArgumentException("Unknown journal event type: $type")
                     }
                     JournalEvent(id, type, timestamp, data).also(localJournal::save)
@@ -309,7 +334,7 @@ class MealLoggerPlugin @Inject constructor(
         }
     }
 
-    private fun injectionMarker(id: String) = "MealLogger injection:$id"
+    private fun injectionMarker(id: String) = "$INJECTION_MARKER$id"
 
     /** Entries saved before aapsSearchFrom was recorded may have boluses at any earlier time, so scan everything. */
     private fun injectionSearchFrom(event: JournalEvent): Long =
@@ -338,6 +363,14 @@ class MealLoggerPlugin @Inject constructor(
     fun mealFromJournal(event: JournalEvent): MealEntry? =
         if (event.type == "meal") deserializeMealEntry(event.data) else null
 
+    private fun blockSchedule(blocks: List<Block>, valueName: String): JSONArray = JSONArray().apply {
+        var start = 0L
+        blocks.forEach {
+            put(JSONObject().put("startMinute", start / 60_000L).put(valueName, it.amount))
+            start += it.duration
+        }
+    }
+
     fun exportJournal(from: Long, until: Long, callback: (Result<String>) -> Unit) {
         scope.launch {
             val result = runCatching {
@@ -353,14 +386,15 @@ class MealLoggerPlugin @Inject constructor(
                 }
 
                 val glucose = JSONArray()
-                persistenceLayer.getBgReadingsDataFromTimeToTime(from, until, true).filter { it.isValid }.forEach {
+                persistenceLayer.getBgReadingsDataFromTimeToTime(from, until, true).filter { it.isValid && it.timestamp < until }.forEach {
                     glucose.put(JSONObject().put("timestamp", it.timestamp).put("mgdl", it.value))
                 }
                 val boluses = JSONArray()
-                persistenceLayer.getBolusesFromTimeToTime(from, until, true).filter { it.isValid }.forEach {
+                persistenceLayer.getBolusesFromTimeToTime(from, until, true).filter { it.isValid && it.timestamp < until }.forEach {
                     boluses.put(JSONObject().put("timestamp", it.timestamp).put("units", it.amount)
                         .put("type", it.type.name).put("accountInLoop", it.accountInLoop)
-                        .put("insulinLabel", it.icfg?.insulinLabel))
+                        .put("insulinLabel", it.icfg?.insulinLabel)
+                        .put("journalEventId", it.notes?.takeIf { n -> n.startsWith(INJECTION_MARKER) }?.removePrefix(INJECTION_MARKER)))
                 }
                 val basals = JSONArray()
                 persistenceLayer.getTemporaryBasalsActiveBetweenTimeAndTime(from, until).filter { it.isValid }.forEach {
@@ -373,11 +407,70 @@ class MealLoggerPlugin @Inject constructor(
                         extended.put(JSONObject().put("timestamp", it.timestamp).put("durationMs", it.duration)
                             .put("units", it.amount).put("emulatingTempBasal", it.isEmulatingTempBasal))
                     }
-                JSONObject().put("schemaVersion", 1).put("from", from).put("until", until)
-                    .put("generatedAt", System.currentTimeMillis()).put("journalEvents", events)
+                val zone = ZoneId.systemDefault()
+                val profileSwitches = (listOfNotNull(persistenceLayer.getEffectiveProfileSwitchActiveAt(from)) +
+                    persistenceLayer.getEffectiveProfileSwitchesFromTimeToTime(from, until, true))
+                    .filter { it.isValid && it.timestamp < until }.distinctBy { it.id }.sortedBy { it.timestamp }
+                val profiles = JSONArray()
+                profileSwitches.forEach { eps ->
+                    profiles.put(JSONObject().put("timestamp", eps.timestamp).put("utcOffsetMs", eps.utcOffset)
+                        .put("profileName", eps.originalCustomizedName)
+                        .put("originalPercentage", eps.originalPercentage).put("originalTimeshiftMs", eps.originalTimeshift)
+                        .put("originalDurationMs", eps.originalDuration).put("originalEnd", eps.originalEnd)
+                        .put("glucoseUnit", eps.glucoseUnit.name)
+                        .put("insulin", JSONObject().put("label", eps.iCfg.insulinLabel)
+                            .put("diaHours", eps.iCfg.insulinEndTime / 3_600_000.0).put("peakMinutes", eps.iCfg.peak / 60_000.0))
+                        .put("basalSchedule", blockSchedule(eps.basalBlocks, "unitsPerHour"))
+                        .put("isfSchedule", blockSchedule(eps.isfBlocks, "value"))
+                        .put("icSchedule", blockSchedule(eps.icBlocks, "gramsPerUnit"))
+                        .put("targetSchedule", JSONArray().apply {
+                            var start = 0L
+                            eps.targetBlocks.forEach {
+                                put(JSONObject().put("startMinute", start / 60_000L).put("low", it.lowTarget).put("high", it.highTarget))
+                                start += it.duration
+                            }
+                        }))
+                }
+                val scheduled = JSONArray()
+                ScheduledBasal.segments(
+                    profileSwitches.map { ScheduledBasal.EffectiveSchedule(it.timestamp, it.basalBlocks) }, from, until, zone
+                ).forEach { scheduled.put(JSONObject().put("start", it.start).put("end", it.end).put("unitsPerHour", it.unitsPerHour ?: JSONObject.NULL)) }
+
+                val targets = JSONArray()
+                (listOfNotNull(persistenceLayer.getTemporaryTargetActiveAt(from)) +
+                    persistenceLayer.getTemporaryTargetDataFromTime(from, true).blockingGet())
+                    .filter { it.isValid && it.timestamp < until }.distinctBy { it.id }.forEach {
+                        targets.put(JSONObject().put("timestamp", it.timestamp).put("durationMs", it.duration)
+                            .put("lowMgdl", it.lowTarget).put("highMgdl", it.highTarget).put("reason", it.reason.name))
+                    }
+                val therapy = JSONArray()
+                persistenceLayer.getTherapyEventDataFromToTime(from, until).blockingGet()
+                    .filter { it.isValid && it.timestamp < until && it.type in EXPORTED_THERAPY_TYPES }.forEach {
+                        therapy.put(JSONObject().put("timestamp", it.timestamp).put("type", it.type.name).put("durationMs", it.duration)
+                            .put("glucose", it.glucose).put("glucoseUnit", it.glucose?.let { _ -> it.glucoseUnit.name })
+                            .put("glucoseType", it.glucoseType?.name))
+                    }
+                val offline = JSONArray()
+                (listOfNotNull(persistenceLayer.getOfflineEventActiveAt(from)) +
+                    persistenceLayer.getOfflineEventsFromTimeToTime(from, until, true))
+                    .filter { it.isValid && it.timestamp < until }.distinctBy { it.id }.forEach {
+                        offline.put(JSONObject().put("timestamp", it.timestamp).put("durationMs", it.duration).put("reason", it.reason.name))
+                    }
+                val carbs = JSONArray()
+                persistenceLayer.getCarbsFromTimeNotExpanded(from, true).blockingGet()
+                    .filter { it.isValid && it.timestamp < until && (if (it.duration > 0) it.timestamp + it.duration > from else it.timestamp >= from) }.forEach {
+                        carbs.put(JSONObject().put("timestamp", it.timestamp).put("grams", it.amount).put("durationMs", it.duration))
+                    }
+
+                JSONObject().put("schemaVersion", 2).put("from", from).put("until", until)
+                    .put("generatedAt", System.currentTimeMillis()).put("deviceTimeZone", zone.id)
+                    .put("journalEvents", events)
                     .put("glucose", glucose).put("aapsBoluses", boluses).put("temporaryBasals", basals)
                     .put("extendedBoluses", extended)
-                    .put("limitations", "Only temporary basal changes are included, not the scheduled basal profile. New journal injections also create AAPS boluses; matching journalEvents and aapsBoluses are the same dose, not two doses. Legacy journal-only injections may have no matching AAPS bolus. Entries with accountInLoop=false are excluded from loop IOB but can affect autosens.")
+                    .put("profileSwitches", profiles).put("scheduledBasalSegments", scheduled)
+                    .put("temporaryTargets", targets).put("therapyEvents", therapy).put("offlineEvents", offline)
+                    .put("aapsCarbs", carbs)
+                    .put("limitations", EXPORT_LIMITATIONS)
                     .toString(2)
             }
             result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not prepare journal export", it) }
