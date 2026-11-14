@@ -400,7 +400,7 @@
     <string name="meal_logger_no_backup">No journal export yet. Records stay on this phone.</string>
     <string name="meal_logger_last_backup">Last export: %1$s</string>
     <string name="meal_logger_record_injection">Record injection taken</string>
-    <string name="meal_logger_record_workout">Start or finish workout</string>
+    <string name="meal_logger_record_workout">Log workout</string>
     <string name="meal_logger_record_checkin">Add a short check-in</string>
     <string name="meal_logger_history">History</string>
     <string name="meal_logger_export">Export</string>
@@ -417,9 +417,10 @@
     <string name="meal_logger_legacy_journal_note">This older entry remains journal-only when edited. It may already have been recorded in AAPS; do not record it twice.</string>
     <string name="meal_logger_workout_name">Workout name</string>
     <string name="meal_logger_workout_details">Optional: exercises, loads, sets and reps</string>
-    <string name="meal_logger_workout_started">Workout started</string>
-    <string name="meal_logger_workout_finished">Workout finished</string>
-    <string name="meal_logger_finish_workout">Finish workout: %1$s?</string>
+    <string name="meal_logger_workout_logged">Workout logged: %1$s. Add duration or notes in History.</string>
+    <string name="meal_logger_workout_start">Start: %1$s (tap to change)</string>
+    <string name="meal_logger_workout_duration_hint">Optional: duration in minutes</string>
+    <string name="meal_logger_workout_duration_invalid">Enter whole minutes (1–1440) or leave blank</string>
     <string name="meal_logger_checkin_hint">Energy, hunger, bedtime, or anything unusual</string>
     <string name="meal_logger_empty_history">No journal entries yet</string>
     <string name="meal_logger_history_title">History: tap to edit, hold to delete</string>

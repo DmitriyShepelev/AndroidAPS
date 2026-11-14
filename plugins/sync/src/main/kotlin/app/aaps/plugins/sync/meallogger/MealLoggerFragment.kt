@@ -362,7 +362,7 @@ class MealLoggerFragment : DaggerFragment() {
 
     private fun setupClickListeners() {
         binding.journalInjectionButton.setOnClickListener { showInjectionDialog() }
-        binding.journalWorkoutButton.setOnClickListener { showWorkoutDialog() }
+        binding.journalWorkoutButton.setOnClickListener { logWorkout() }
         binding.journalCheckinButton.setOnClickListener { showCheckinDialog() }
         binding.journalHistoryButton.setOnClickListener { showJournalHistory() }
         binding.journalExportButton.setOnClickListener { chooseExportRange() }
@@ -458,57 +458,19 @@ class MealLoggerFragment : DaggerFragment() {
         dialog.show()
     }
 
-    private fun showWorkoutDialog() {
-        mealLoggerPlugin.listJournalEvents { result ->
-        if (_binding == null || !isAdded) return@listJournalEvents
-        result.onSuccess { events ->
-                val active = events.firstOrNull { it.type == "workout" && !it.data.has("endTimestamp") }
-                if (active != null) {
-                    val note = android.widget.EditText(requireContext()).apply {
-                        hint = rh.gs(R.string.meal_logger_workout_details)
-                        setText(active.data.optString("note"))
-                    }
-                    AlertDialog.Builder(requireContext())
-                        .setMessage(rh.gs(R.string.meal_logger_finish_workout, active.data.getString("name")))
-                        .setView(note)
-                        .setPositiveButton(R.string.meal_logger_workout_finished) { _, _ ->
-                            val end = System.currentTimeMillis()
-                            val data = JSONObject(active.data.toString()).put("endTimestamp", end)
-                                .put("note", note.text.toString())
-                            mealLoggerPlugin.saveJournalEvent("workout", active.timestamp, data, active.id, isEdit = true) { saved ->
-                                if (_binding == null || !isAdded) return@saveJournalEvent
-                                saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_workout_finished)) }
-                                    .onFailure { showError(it.message ?: "Could not finish workout") }
-                            }
-                        }.setNegativeButton(android.R.string.cancel, null).show()
-                } else {
-                    val name = android.widget.EditText(requireContext()).apply {
-                        setText(sp.getString("meal_logger_last_workout", "Gym: cardio + strength"))
-                        selectAll()
-                    }
-                    val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.meal_logger_workout_name)
-                        .setView(name).setPositiveButton(R.string.meal_logger_workout_started, null)
-                        .setNegativeButton(android.R.string.cancel, null).create()
-                    dialog.setOnShowListener {
-                        val eventId = java.util.UUID.randomUUID().toString()
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                            val title = name.text.toString().trim()
-                            if (title.isEmpty()) { name.error = rh.gs(R.string.meal_logger_workout_name); return@setOnClickListener }
-                            val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                            button.isEnabled = false
-                            mealLoggerPlugin.saveJournalEvent("workout", System.currentTimeMillis(), JSONObject().put("name", title), eventId) { saved ->
-                                if (_binding == null || !isAdded) return@saveJournalEvent
-                                saved.onSuccess {
-                                    sp.putString("meal_logger_last_workout", title)
-                                    showStatus(rh.gs(R.string.meal_logger_workout_started))
-                                    dialog.dismiss()
-                                }.onFailure { button.isEnabled = true; showError(it.message ?: "Could not start workout") }
-                            }
-                        }
-                    }
-                    dialog.show()
-                }
-            }.onFailure { showError(it.message ?: "Could not load workouts") }
+    /** One tap records a workout at the current time; name, time and notes can be corrected from History. */
+    private fun logWorkout() {
+        val button = _binding?.journalWorkoutButton ?: return
+        val title = sp.getString("meal_logger_last_workout", "Gym: cardio + strength").ifBlank { "Gym: cardio + strength" }
+        button.isEnabled = false
+        mealLoggerPlugin.saveJournalEvent(
+            "workout", System.currentTimeMillis(), JSONObject().put("name", title), java.util.UUID.randomUUID().toString()
+        ) { saved ->
+            val b = _binding ?: return@saveJournalEvent
+            b.journalWorkoutButton.isEnabled = true
+            if (!isAdded) return@saveJournalEvent
+            saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_workout_logged, title)) }
+                .onFailure { showError(it.message ?: "Could not log workout") }
         }
     }
 
@@ -553,7 +515,8 @@ class MealLoggerFragment : DaggerFragment() {
                     val description = when (event.type) {
                         "meal" -> event.data.optString("name")
                         "injection" -> "${event.data.optString("insulinType")}: ${event.data.optDouble("units")} U${if (event.data.optString("aapsLinkState") == "pending") " (AAPS pending; tap to retry)" else ""}"
-                        "workout" -> "${event.data.optString("name")}${if (event.data.has("endTimestamp")) " (finished)" else " (active)"}"
+                        "workout" -> event.data.optString("name") +
+                            (workoutDurationMinutes(event)?.let { " ($it min)" } ?: "")
                         else -> event.data.optString("note")
                     }
                     "${timeFormat.format(Date(event.timestamp))}  $description"
@@ -579,6 +542,10 @@ class MealLoggerFragment : DaggerFragment() {
         }
     }
 
+    private fun workoutDurationMinutes(event: JournalEvent): Long? =
+        if (event.data.has("endTimestamp")) Math.round((event.data.getLong("endTimestamp") - event.timestamp) / 60000.0).takeIf { it > 0 }
+        else null
+
     private fun confirmDeleteJournalEvent(event: JournalEvent, label: String) {
         val warning = when {
             event.type == "injection" && event.data.has("aapsLinkState") -> R.string.meal_logger_delete_injection_warning
@@ -601,7 +568,6 @@ class MealLoggerFragment : DaggerFragment() {
 
     private fun showWorkoutEditDialog(event: JournalEvent) {
         var start = event.timestamp
-        var end = event.data.optLong("endTimestamp").takeIf { event.data.has("endTimestamp") }
         val fields = android.widget.LinearLayout(requireContext()).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(48, 16, 48, 0)
@@ -611,16 +577,19 @@ class MealLoggerFragment : DaggerFragment() {
             setText(event.data.getString("name"))
         }
         val startText = android.widget.TextView(requireContext()).apply { setPadding(0, 16, 0, 16) }
-        val endText = android.widget.TextView(requireContext()).apply { setPadding(0, 16, 0, 16) }
         val format = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
-        fun updateTimes() {
-            startText.text = "Start: ${format.format(Date(start))}"
-            endText.text = "End: ${end?.let { format.format(Date(it)) } ?: "Still active"}"
+        fun updateTime() {
+            startText.text = rh.gs(R.string.meal_logger_workout_start, format.format(Date(start)))
         }
-        updateTimes()
-        startText.setOnClickListener { showDateTimePicker(start) { start = it; updateTimes() } }
-        endText.setOnClickListener {
-            showDateTimePicker(end ?: System.currentTimeMillis()) { end = it; updateTimes() }
+        updateTime()
+        startText.setOnClickListener { showDateTimePicker(start) { start = it; updateTime() } }
+        // Duration is stored as endTimestamp so one-tap entries and older start/finish entries share one format.
+        val originalDurationMs = if (event.data.has("endTimestamp")) event.data.getLong("endTimestamp") - event.timestamp else null
+        val originalDurationText = workoutDurationMinutes(event)?.toString().orEmpty()
+        val duration = android.widget.EditText(requireContext()).apply {
+            hint = rh.gs(R.string.meal_logger_workout_duration_hint)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(originalDurationText)
         }
         val note = android.widget.EditText(requireContext()).apply {
             hint = rh.gs(R.string.meal_logger_workout_details)
@@ -628,24 +597,37 @@ class MealLoggerFragment : DaggerFragment() {
         }
         fields.addView(name)
         fields.addView(startText)
-        fields.addView(endText)
+        fields.addView(duration)
         fields.addView(note)
         val dialog = AlertDialog.Builder(requireContext()).setTitle(R.string.meal_logger_record_workout)
             .setView(fields).setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (name.text.isNullOrBlank() || end?.let { it < start } == true) {
-                    name.error = "Check workout name and start/end times"
+                if (name.text.isNullOrBlank()) {
+                    name.error = rh.gs(R.string.meal_logger_workout_name)
                     return@setOnClickListener
                 }
-                val data = JSONObject(event.data.toString()).put("name", name.text.toString().trim())
+                val durationText = duration.text.toString().trim()
+                val durationUnchanged = durationText == originalDurationText
+                val minutes = durationText.toIntOrNull()
+                if (!durationUnchanged && durationText.isNotEmpty() && (minutes == null || minutes !in 1..1440)) {
+                    duration.error = rh.gs(R.string.meal_logger_workout_duration_invalid)
+                    return@setOnClickListener
+                }
+                val title = name.text.toString().trim()
+                val data = JSONObject(event.data.toString()).put("name", title)
                     .put("note", note.text.toString())
-                end?.let { data.put("endTimestamp", it) }
+                // Keep an untouched duration exact (it may be sub-minute or over 24 h on older entries).
+                val durationMs = if (durationUnchanged) originalDurationMs else minutes?.let { it * 60000L }
+                if (durationMs == null) data.remove("endTimestamp") else data.put("endTimestamp", start + durationMs)
                 mealLoggerPlugin.saveJournalEvent("workout", start, data, event.id, isEdit = true) { saved ->
+                    saved.onSuccess { sp.putString("meal_logger_last_workout", title) }
                     if (_binding == null || !isAdded) return@saveJournalEvent
-                    saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_local_saved)); dialog.dismiss() }
-                        .onFailure { showError(it.message ?: "Could not update workout") }
+                    saved.onSuccess {
+                        showStatus(rh.gs(R.string.meal_logger_local_saved))
+                        dialog.dismiss()
+                    }.onFailure { showError(it.message ?: "Could not update workout") }
                 }
             }
         }
