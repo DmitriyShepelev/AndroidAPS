@@ -34,18 +34,26 @@ jobs:
       - name: Run tests
         run: |
           chmod +x gradlew
-          # --no-daemon: essential on ephemeral CI runners to avoid unkillable child processes
+          echo "Runner: $(nproc) vCPUs"; free -m
+          # Log memory every 30 s so runner shutdowns from memory exhaustion are diagnosable
+          (while true; do echo "[mem] $(date -u +%H:%M:%S) $(free -m | awk 'NR==2{print "used="$3"MB avail="$7"MB"}')"; sleep 30; done) &
+          # Private-repo runners have 2 vCPUs and ~7.9 GB RAM. gradle.properties asks for a 6 GB daemon,
+          # which the Kotlin compile daemon would also inherit, so cap both explicitly and run one
+          # worker at a time. (In-process Kotlin compilation leaks metaspace across modules.)
+          # Test workers keep Gradle's 512 MB default heap.
           # --kill-after=30: SIGKILL if SIGTERM doesn't stop Gradle within 30s
-          # -Dorg.gradle.workers.max=2: limit parallel workers on 4-vCPU runner
           # Task timeout (10 min per test task) is set in buildSrc test configs
           timeout --kill-after=30 2400 ./gradlew testFullDebugUnitTest \
             -PfirebaseDisable \
-            -Dorg.gradle.workers.max=2 \
+            --stacktrace \
+            -Dorg.gradle.workers.max=1 \
+            "-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -XX:+UseG1GC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
+            "-Pkotlin.daemon.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=768m -XX:+UseG1GC" \
             -x :wear:testFullDebugUnitTest \
             -x :plugins:sync:testFullDebugUnitTest
         env:
-          # Override gradle.properties JVM args for CI runner (16 GB RAM, 4 vCPUs)
-          GRADLE_OPTS: "-Xmx4g -XX:+UseG1GC -XX:MaxMetaspaceSize=512m -XX:+HeapDumpOnOutOfMemoryError"
+          # JVM args for the Gradle client only; the build daemon uses -Dorg.gradle.jvmargs above
+          GRADLE_OPTS: "-Xmx256m"
 
       - name: Upload test results
         if: always()
