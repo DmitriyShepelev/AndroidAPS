@@ -11,6 +11,7 @@ import app.aaps.core.data.model.TE
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
+import app.aaps.core.data.ue.ValueWithUnit
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.GlucoseStatusProvider
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -39,6 +40,8 @@ import app.aaps.plugins.sync.meallogger.models.*
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -80,6 +83,8 @@ class MealLoggerPlugin @Inject constructor(
 ) {
     private val disposable = CompositeDisposable()
     private var scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    // Serializes journal writes so a delete cannot interleave with an in-flight save of the same entry.
+    private val journalMutex = Mutex()
     
     // Favorites storage keys
     private val FAVORITE_MEALS_KEY = "meal_logger_favorite_meals"
@@ -191,62 +196,69 @@ class MealLoggerPlugin @Inject constructor(
         sp.putBoolean("meal_logger_journal_migrated", true)
     }
 
-    fun saveJournalEvent(type: String, timestamp: Long, data: JSONObject, id: String = UUID.randomUUID().toString(), callback: (Result<JournalEvent>) -> Unit) {
+    /** [isEdit] marks a change to an existing entry; it fails instead of recreating an entry deleted meanwhile. */
+    fun saveJournalEvent(
+        type: String, timestamp: Long, data: JSONObject, id: String = UUID.randomUUID().toString(), isEdit: Boolean = false,
+        callback: (Result<JournalEvent>) -> Unit
+    ) {
         scope.launch {
             val result = runCatching {
-                require(timestamp > 0 && timestamp <= System.currentTimeMillis() + 60000L)
-                importRecentMeals()
-                when (type) {
-                    "injection" -> {
-                        require(data.getString("insulinType") in listOf("Lyumjev", "Regular Insulin"))
-                        require(data.getDouble("units").let { it.isFinite() && it > 0 })
-                        val prior = localJournal.find(id)
-                        require(prior == null || prior.type == "injection") { "Journal ID belongs to a different entry" }
-                        if (prior != null && !prior.data.has("aapsLinkState")) {
-                            require(!data.optBoolean("accountInLoop", false)) { "Legacy journal-only injections cannot be included in loop IOB" }
-                            localJournal.save(JournalEvent(id, type, timestamp, data))
-                            return@runCatching JournalEvent(id, type, timestamp, data)
+                journalMutex.withLock {
+                    require(timestamp > 0 && timestamp <= System.currentTimeMillis() + 60000L)
+                    importRecentMeals()
+                    if (isEdit) checkNotNull(localJournal.find(id)) { "This entry was deleted" }
+                    when (type) {
+                        "injection" -> {
+                            require(data.getString("insulinType") in listOf("Lyumjev", "Regular Insulin"))
+                            require(data.getDouble("units").let { it.isFinite() && it > 0 })
+                            val prior = localJournal.find(id)
+                            require(prior == null || prior.type == "injection") { "Journal ID belongs to a different entry" }
+                            if (prior != null && !prior.data.has("aapsLinkState")) {
+                                require(!data.optBoolean("accountInLoop", false)) { "Legacy journal-only injections cannot be included in loop IOB" }
+                                localJournal.save(JournalEvent(id, type, timestamp, data))
+                                return@runCatching JournalEvent(id, type, timestamp, data)
+                            }
+                            val accountInLoop = data.optBoolean("accountInLoop", false)
+                            val marker = injectionMarker(id)
+                            val originalTimestamp = prior?.data?.optLong("aapsOriginalTimestamp", prior.timestamp) ?: timestamp
+                            val matches = injectionBoluses(id, prior?.let(::injectionSearchFrom) ?: timestamp)
+                            check(matches.size <= 1) { "Multiple AAPS treatments match this injection; delete it from History to remove them all" }
+                            val existing = matches.singleOrNull()
+                            check(existing == null || existing.isValid) { "This AAPS treatment was removed; it cannot be recreated by editing the journal" }
+                            // Earliest time any linked bolus can have, so later edits and deletion find it after time changes.
+                            val searchFrom = (matches.map { it.timestamp } + timestamp).min()
+                            val pending = JSONObject(data.toString()).put("aapsLinkState", "pending")
+                                .put("aapsOriginalTimestamp", originalTimestamp).put("aapsSearchFrom", searchFrom)
+                            localJournal.save(JournalEvent(id, type, timestamp, pending))
+                            val insulinType = data.getString("insulinType")
+                            val (label, dia, peak) = getInsulinConfig(insulinType, profileFunction.getProfile()?.dia ?: 5.0)
+                            val bolus = (existing ?: BS(
+                                timestamp = timestamp, amount = data.getDouble("units"), type = BS.Type.NORMAL
+                            )).copy(
+                                timestamp = timestamp,
+                                amount = data.getDouble("units"),
+                                notes = marker,
+                                icfg = ICfg(label, (dia * 3600000.0).toLong(), (peak * 60000.0).toLong()),
+                                accountInLoop = accountInLoop
+                            )
+                            if (existing == null || !bolus.contentEqualsTo(existing)) {
+                                val saved = persistenceLayer.insertOrUpdateBolus(
+                                    bolus, Action.BOLUS, Sources.MealLogger, marker
+                                ).blockingGet()
+                                check(saved.inserted.isNotEmpty() || saved.updated.isNotEmpty()) { "AAPS did not confirm saving the injection" }
+                            }
+                            data.put("accountInLoop", accountInLoop).put("aapsLinkState", "linked")
+                                .put("aapsOriginalTimestamp", originalTimestamp).put("aapsSearchFrom", searchFrom)
                         }
-                        val accountInLoop = data.optBoolean("accountInLoop", false)
-                        val marker = "MealLogger injection:$id"
-                        val originalTimestamp = prior?.data?.optLong("aapsOriginalTimestamp", prior.timestamp) ?: timestamp
-                        val start = (minOf(originalTimestamp, timestamp) - 1L).coerceAtLeast(0L)
-                        val matches = persistenceLayer.getBolusesFromTimeIncludingInvalid(start, true).blockingGet()
-                            .filter { it.notes == marker }
-                        check(matches.size <= 1) { "Multiple AAPS treatments match this injection; resolve duplicates before editing" }
-                        val existing = matches.singleOrNull()
-                        check(existing == null || existing.isValid) { "This AAPS treatment was removed; it cannot be recreated by editing the journal" }
-                        val pending = JSONObject(data.toString()).put("aapsLinkState", "pending")
-                            .put("aapsOriginalTimestamp", originalTimestamp)
-                        localJournal.save(JournalEvent(id, type, timestamp, pending))
-                        val insulinType = data.getString("insulinType")
-                        val (label, dia, peak) = getInsulinConfig(insulinType, profileFunction.getProfile()?.dia ?: 5.0)
-                        val bolus = (existing ?: BS(
-                            timestamp = timestamp, amount = data.getDouble("units"), type = BS.Type.NORMAL
-                        )).copy(
-                            timestamp = timestamp,
-                            amount = data.getDouble("units"),
-                            notes = marker,
-                            icfg = ICfg(label, (dia * 3600000.0).toLong(), (peak * 60000.0).toLong()),
-                            accountInLoop = accountInLoop
-                        )
-                        if (existing == null || !bolus.contentEqualsTo(existing)) {
-                            val saved = persistenceLayer.insertOrUpdateBolus(
-                                bolus, Action.BOLUS, Sources.MealLogger, marker
-                            ).blockingGet()
-                            check(saved.inserted.isNotEmpty() || saved.updated.isNotEmpty()) { "AAPS did not confirm saving the injection" }
+                        "workout" -> {
+                            require(data.getString("name").isNotBlank())
+                            if (data.has("endTimestamp")) require(data.getLong("endTimestamp") >= timestamp)
                         }
-                        data.put("accountInLoop", accountInLoop).put("aapsLinkState", "linked")
-                            .put("aapsOriginalTimestamp", originalTimestamp)
+                        "checkin" -> require(data.getString("note").isNotBlank())
+                        else -> throw IllegalArgumentException("Unknown journal event type: $type")
                     }
-                    "workout" -> {
-                        require(data.getString("name").isNotBlank())
-                        if (data.has("endTimestamp")) require(data.getLong("endTimestamp") >= timestamp)
-                    }
-                    "checkin" -> require(data.getString("note").isNotBlank())
-                    else -> throw IllegalArgumentException("Unknown journal event type: $type")
+                    JournalEvent(id, type, timestamp, data).also(localJournal::save)
                 }
-                JournalEvent(id, type, timestamp, data).also(localJournal::save)
             }
             result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not save journal event", it) }
             withContext(Dispatchers.Main) { callback(result) }
@@ -262,6 +274,64 @@ class MealLoggerPlugin @Inject constructor(
             result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not read journal", it) }
 
             withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
+    /**
+     * Delete a journal entry. For an injection linked to AAPS, the matching AAPS bolus is invalidated
+     * first (as deleting it from Treatments would), so IOB no longer counts a dose removed from the journal.
+     * Legacy journal-only injections are removed from the journal only.
+     */
+    fun deleteJournalEvent(id: String, callback: (Result<Unit>) -> Unit) {
+        scope.launch {
+            val result = runCatching {
+                journalMutex.withLock {
+                    importRecentMeals()
+                    val event = checkNotNull(localJournal.find(id)) { "Entry no longer exists" }
+                    if (event.type == "injection" && event.data.has("aapsLinkState")) {
+                        val marker = injectionMarker(id)
+                        injectionBoluses(id, injectionSearchFrom(event))
+                            .filter { it.isValid }
+                            .forEach { bolus ->
+                                val removed = persistenceLayer.invalidateBolus(
+                                    bolus.id, Action.BOLUS_REMOVED, Sources.MealLogger, marker,
+                                    listOf(ValueWithUnit.Timestamp(bolus.timestamp), ValueWithUnit.Insulin(bolus.amount))
+                                ).blockingGet()
+                                check(removed.invalidated.isNotEmpty()) { "AAPS did not confirm removing the injection" }
+                            }
+                    }
+                    check(localJournal.delete(id)) { "Entry no longer exists" }
+                    if (event.type == "meal") removeFromRecentMeals(id)
+                }
+            }
+            result.onFailure { aapsLogger.error(LTag.MEALLOGGER, "Could not delete journal event", it) }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
+    private fun injectionMarker(id: String) = "MealLogger injection:$id"
+
+    /** Entries saved before aapsSearchFrom was recorded may have boluses at any earlier time, so scan everything. */
+    private fun injectionSearchFrom(event: JournalEvent): Long =
+        if (event.data.has("aapsSearchFrom")) event.data.getLong("aapsSearchFrom") else 0L
+
+    /** All AAPS boluses (valid or not) linked to this journal injection at or after [from]. */
+    private fun injectionBoluses(id: String, from: Long): List<BS> {
+        val marker = injectionMarker(id)
+        return persistenceLayer.getBolusesFromTimeIncludingInvalid((from - 1L).coerceAtLeast(0L), true).blockingGet()
+            .filter { it.notes == marker }
+    }
+
+    private fun removeFromRecentMeals(id: String) {
+        try {
+            val recentMeals = getRecentMeals()
+            val remaining = recentMeals.filterNot { it.id == id }
+            if (remaining.size != recentMeals.size) {
+                saveRecentMeals(remaining)
+                rxBus.send(EventRecentMealsUpdated(remaining))
+            }
+        } catch (e: Exception) {
+            aapsLogger.error(LTag.MEALLOGGER, "Meal deleted, but recent-meal shortcut could not be updated", e)
         }
     }
 
@@ -1407,8 +1477,10 @@ class MealLoggerPlugin @Inject constructor(
         scope.launch {
             try {
                 importRecentMeals()
-                check(localJournal.find(mealEntry.id)?.type == "meal") { "Meal not found in local journal" }
-                localJournal.save(JournalEvent(mealEntry.id, "meal", mealEntry.timestamp, serializeMealEntry(mealEntry, true)))
+                journalMutex.withLock {
+                    check(localJournal.find(mealEntry.id)?.type == "meal") { "Meal not found in local journal" }
+                    localJournal.save(JournalEvent(mealEntry.id, "meal", mealEntry.timestamp, serializeMealEntry(mealEntry, true)))
+                }
                 try {
                     updateRecentMeal(mealEntry)
                 } catch (e: Exception) {

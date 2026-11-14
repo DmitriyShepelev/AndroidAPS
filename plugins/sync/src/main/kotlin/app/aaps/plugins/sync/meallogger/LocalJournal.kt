@@ -43,6 +43,9 @@ class LocalJournal internal constructor(context: Context, databaseName: String) 
             .also { check(it != -1L) { "Could not save journal event" } }
     }
 
+    /** Returns true if a row was removed. */
+    fun delete(id: String): Boolean = writableDatabase.delete("events", "id = ?", arrayOf(id)) > 0
+
     fun find(id: String): JournalEvent? =
         readableDatabase.query("events", COLUMNS, "id = ?", arrayOf(id), null, null, null).use { cursor ->
             if (cursor.moveToFirst()) read(cursor) else null

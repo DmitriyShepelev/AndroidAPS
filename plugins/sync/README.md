@@ -24,7 +24,11 @@ Tap a recent or favorite meal to log a new copy with its saved portions, or use
 the edit control to adjust it. Deleting a custom food asks for confirmation. The
 History chip opens the local journal;
 injections, meals, workouts, and check-ins can be corrected there. Workout start
-and finish are saved to the same event.
+and finish are saved to the same event. Hold an entry in History to delete it after
+confirming. Deleting an injection recorded in AAPS also invalidates its linked AAPS
+treatment (lowering IOB, as deleting it from Treatments would); older journal-only
+injections are removed from the journal only. Deleting a meal also removes it from
+the Recent shortcut. Deletions can't be undone.
 
 On first use, the journal imports the **five most recent meals** from the old
 preferences cache. Older Nightscout meals are **not** imported. The Export chip

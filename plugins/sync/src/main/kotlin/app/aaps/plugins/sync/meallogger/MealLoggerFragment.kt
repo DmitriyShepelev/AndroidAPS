@@ -442,7 +442,7 @@ class MealLoggerFragment : DaggerFragment() {
                 mealLoggerPlugin.saveJournalEvent(
                     "injection", takenAt, JSONObject().put("insulinType", types[type.selectedItemPosition])
                         .put("units", dose).put("accountInLoop", includeInLoop.isChecked),
-                    eventId
+                    eventId, isEdit = existing != null
                 ) { result ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
                     result.onSuccess {
@@ -475,7 +475,7 @@ class MealLoggerFragment : DaggerFragment() {
                             val end = System.currentTimeMillis()
                             val data = JSONObject(active.data.toString()).put("endTimestamp", end)
                                 .put("note", note.text.toString())
-                            mealLoggerPlugin.saveJournalEvent("workout", active.timestamp, data, active.id) { saved ->
+                            mealLoggerPlugin.saveJournalEvent("workout", active.timestamp, data, active.id, isEdit = true) { saved ->
                                 if (_binding == null || !isAdded) return@saveJournalEvent
                                 saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_workout_finished)) }
                                     .onFailure { showError(it.message ?: "Could not finish workout") }
@@ -529,7 +529,7 @@ class MealLoggerFragment : DaggerFragment() {
                 button.isEnabled = false
                 mealLoggerPlugin.saveJournalEvent(
                     "checkin", existing?.timestamp ?: System.currentTimeMillis(),
-                    JSONObject().put("note", note), eventId
+                    JSONObject().put("note", note), eventId, isEdit = existing != null
                 ) { saved ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
                     saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_local_saved)); dialog.dismiss() }
@@ -558,7 +558,7 @@ class MealLoggerFragment : DaggerFragment() {
                     }
                     "${timeFormat.format(Date(event.timestamp))}  $description"
                 }.toTypedArray()
-                AlertDialog.Builder(requireContext()).setTitle(R.string.meal_logger_history_title)
+                val historyDialog = AlertDialog.Builder(requireContext()).setTitle(R.string.meal_logger_history_title)
                     .setItems(labels) { _, index ->
                         val event = events[index]
                         when (event.type) {
@@ -568,9 +568,35 @@ class MealLoggerFragment : DaggerFragment() {
                             "checkin" -> showCheckinDialog(event)
                             "workout" -> showWorkoutEditDialog(event)
                         }
-                    }.setNegativeButton(android.R.string.cancel, null).show()
+                    }.setNegativeButton(android.R.string.cancel, null).create()
+                historyDialog.listView.setOnItemLongClickListener { _, _, index, _ ->
+                    historyDialog.dismiss()
+                    confirmDeleteJournalEvent(events[index], labels[index])
+                    true
+                }
+                historyDialog.show()
             }.onFailure { showError(it.message ?: "Could not load journal") }
         }
+    }
+
+    private fun confirmDeleteJournalEvent(event: JournalEvent, label: String) {
+        val warning = when {
+            event.type == "injection" && event.data.has("aapsLinkState") -> R.string.meal_logger_delete_injection_warning
+            event.type == "injection" -> R.string.meal_logger_delete_legacy_injection_warning
+            else -> R.string.meal_logger_delete_warning
+        }
+        AlertDialog.Builder(requireContext()).setTitle(R.string.meal_logger_delete_title)
+            .setMessage("$label\n\n${rh.gs(warning)}")
+            .setPositiveButton(R.string.meal_logger_delete) { _, _ ->
+                mealLoggerPlugin.deleteJournalEvent(event.id) { result ->
+                    if (_binding == null || !isAdded) return@deleteJournalEvent
+                    result.onSuccess {
+                        showStatus(rh.gs(R.string.meal_logger_deleted))
+                        showJournalHistory()
+                    }.onFailure { showError(it.message ?: "Could not delete entry") }
+                }
+            }.setNegativeButton(android.R.string.cancel) { _, _ -> showJournalHistory() }
+            .show()
     }
 
     private fun showWorkoutEditDialog(event: JournalEvent) {
@@ -616,7 +642,7 @@ class MealLoggerFragment : DaggerFragment() {
                 val data = JSONObject(event.data.toString()).put("name", name.text.toString().trim())
                     .put("note", note.text.toString())
                 end?.let { data.put("endTimestamp", it) }
-                mealLoggerPlugin.saveJournalEvent("workout", start, data, event.id) { saved ->
+                mealLoggerPlugin.saveJournalEvent("workout", start, data, event.id, isEdit = true) { saved ->
                     if (_binding == null || !isAdded) return@saveJournalEvent
                     saved.onSuccess { showStatus(rh.gs(R.string.meal_logger_local_saved)); dialog.dismiss() }
                         .onFailure { showError(it.message ?: "Could not update workout") }

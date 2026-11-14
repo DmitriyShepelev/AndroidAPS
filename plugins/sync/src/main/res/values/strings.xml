@@ -422,7 +422,12 @@
     <string name="meal_logger_finish_workout">Finish workout: %1$s?</string>
     <string name="meal_logger_checkin_hint">Energy, hunger, bedtime, or anything unusual</string>
     <string name="meal_logger_empty_history">No journal entries yet</string>
-    <string name="meal_logger_history_title">Local history (newest first)</string>
+    <string name="meal_logger_history_title">History: tap to edit, hold to delete</string>
+    <string name="meal_logger_delete_title">Delete this entry?</string>
+    <string name="meal_logger_deleted">Entry deleted</string>
+    <string name="meal_logger_delete_warning">This removes it from the journal on this phone. It can\'t be undone.</string>
+    <string name="meal_logger_delete_injection_warning">This also removes the matching treatment from AAPS, lowering IOB. If it was included in loop IOB, the loop may give more insulin. Delete only if this dose was not actually taken. It can\'t be undone.</string>
+    <string name="meal_logger_delete_legacy_injection_warning">This older entry is removed from the journal only. Any matching treatment in AAPS is not changed. It can\'t be undone.</string>
     <string name="meal_logger_export_done">Journal exported</string>
     <string name="meal_logger_search_food">Search Food</string>
     <string name="meal_logger_search_hint">Search foods and meals</string>
