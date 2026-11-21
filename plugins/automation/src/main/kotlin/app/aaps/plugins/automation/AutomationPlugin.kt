@@ -25,10 +25,12 @@ import app.aaps.core.interfaces.queue.Callback
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.events.EventApsModeChange
 import app.aaps.core.interfaces.rx.events.EventBTChange
 import app.aaps.core.interfaces.rx.events.EventChargingState
 import app.aaps.core.interfaces.rx.events.EventNetworkChange
 import app.aaps.core.interfaces.rx.events.EventPreferenceChange
+import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.Preferences
@@ -42,6 +44,7 @@ import app.aaps.plugins.automation.actions.ActionProfileSwitch
 import app.aaps.plugins.automation.actions.ActionProfileSwitchPercent
 import app.aaps.plugins.automation.actions.ActionRunAutotune
 import app.aaps.plugins.automation.actions.ActionSendSMS
+import app.aaps.plugins.automation.actions.ActionSetApsMode
 import app.aaps.plugins.automation.actions.ActionSettingsExport
 import app.aaps.plugins.automation.actions.ActionStartTempTarget
 import app.aaps.plugins.automation.actions.ActionStopProcessing
@@ -52,7 +55,9 @@ import app.aaps.plugins.automation.events.EventAutomationDataChanged
 import app.aaps.plugins.automation.events.EventAutomationUpdateGui
 import app.aaps.plugins.automation.events.EventLocationChange
 import app.aaps.plugins.automation.keys.AutomationStringKey
+import app.aaps.plugins.automation.services.ApsModeChangeTracker
 import app.aaps.plugins.automation.services.LocationServiceHelper
+import app.aaps.plugins.automation.services.SleepStateContainer
 import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.plugins.automation.triggers.TriggerAutosensValue
 import app.aaps.plugins.automation.triggers.TriggerBTDevice
@@ -74,6 +79,7 @@ import app.aaps.plugins.automation.triggers.TriggerPumpLastConnection
 import app.aaps.plugins.automation.triggers.TriggerRecurringTime
 import app.aaps.plugins.automation.triggers.TriggerReservoirLevel
 import app.aaps.plugins.automation.triggers.TriggerSensorAge
+import app.aaps.plugins.automation.triggers.TriggerSleepState
 import app.aaps.plugins.automation.triggers.TriggerStepsCount
 import app.aaps.plugins.automation.triggers.TriggerTempTarget
 import app.aaps.plugins.automation.triggers.TriggerTempTargetValue
@@ -108,7 +114,9 @@ class AutomationPlugin @Inject constructor(
     private val locationServiceHelper: LocationServiceHelper,
     private val dateUtil: DateUtil,
     private val activePlugin: ActivePlugin,
-    private val timerUtil: TimerUtil
+    private val timerUtil: TimerUtil,
+    private val sleepStateContainer: SleepStateContainer,
+    private val apsModeChangeTracker: ApsModeChangeTracker
 ) : PluginBase(
     PluginDescription()
         .mainType(PluginType.GENERAL)
@@ -193,6 +201,22 @@ class AutomationPlugin @Inject constructor(
                            aapsLogger.debug(LTag.AUTOMATION, "Grabbed new BT event: $it")
                            btConnects.add(it)
                            processActions()
+                       }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventData.ActionSleepState::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({
+                           aapsLogger.debug(LTag.AUTOMATION, "Sleep state received $it")
+                           val previous = sleepStateContainer.state?.state
+                           sleepStateContainer.update(it, dateUtil.now())
+                           if (previous != it.state) processActions()
+                       }, fabricPrivacy::logException)
+        // No observeOn: handled synchronously on the loop's thread so a manual change is visible immediately
+        disposable += rxBus
+            .toObservable(EventApsModeChange::class.java)
+            .subscribe({
+                           aapsLogger.debug(LTag.AUTOMATION, "$it")
+                           apsModeChangeTracker.onApsModeChange(it, dateUtil.now())
                        }, fabricPrivacy::logException)
     }
 
@@ -385,6 +409,7 @@ class AutomationPlugin @Inject constructor(
             //ActionLoopResume(injector),
             //ActionLoopSuspend(injector),
             ActionStopProcessing(injector),
+            ActionSetApsMode(injector),
             ActionStartTempTarget(injector),
             ActionStopTempTarget(injector),
             ActionNotification(injector),
@@ -424,7 +449,8 @@ class AutomationPlugin @Inject constructor(
             TriggerSensorAge(injector),
             TriggerCannulaAge(injector),
             TriggerReservoirLevel(injector),
-            TriggerStepsCount(injector)
+            TriggerStepsCount(injector),
+            TriggerSleepState(injector)
         )
 
         val pump = activePlugin.activePump

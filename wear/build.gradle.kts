@@ -146,6 +146,7 @@ dependencies {
     implementation(libs.androidx.preference)
     implementation(libs.androidx.wear)
     implementation(libs.androidx.wear.tiles)
+    implementation(libs.androidx.health.services.client)
     implementation(libs.androidx.constraintlayout)
 
     testImplementation(project(":shared:tests"))

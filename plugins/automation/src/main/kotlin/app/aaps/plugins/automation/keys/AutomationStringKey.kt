@@ -8,4 +8,6 @@ enum class AutomationStringKey(
 ) : StringNonPreferenceKey {
 
     AutomationEvents("AUTOMATION_EVENTS", ""),
+    AutomationSleepState("AUTOMATION_SLEEP_STATE", ""),
+    AutomationLastManualApsModeChange("AUTOMATION_LAST_MANUAL_APS_MODE_CHANGE", ""),
 }

@@ -176,6 +176,26 @@ sealed class EventData : Event() {
             "STEPS 5min: $steps5min, 10min: $steps10min, 15min: $steps15min, 30min: $steps30min, 60min: $steps60min, 180min: $steps180min at ${Date(timestamp)} for ${duration / 1000.0}sec $device"
     }
 
+    /**
+     * Sleep state reported by the watch (Wear OS Health Services user activity state).
+     * [stateChangeTime] is when the watch detected the current [state],
+     * [timestamp] is when this report was sent (reports are repeated periodically as keep-alive).
+     */
+    @Serializable
+    data class ActionSleepState(
+        val timestamp: Long,
+        val stateChangeTime: Long,
+        val state: SleepState,
+        val device: String
+    ) : EventData() {
+
+        @Serializable
+        enum class SleepState { ASLEEP, AWAKE }
+
+        override fun toString() =
+            "SLEEP $state since ${Date(stateChangeTime)} at ${Date(timestamp)} $device"
+    }
+
     @Serializable
     data class ActionTempTargetPreCheck(
         val command: TempTargetCommand,

@@ -4,7 +4,9 @@ import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.constraints.ConstraintsChecker
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.validators.preferences.AdaptiveListPreference
+import app.aaps.plugins.automation.services.ApsModeChangeTracker
 import app.aaps.plugins.automation.services.LocationServiceHelper
+import app.aaps.plugins.automation.services.SleepStateContainer
 import app.aaps.plugins.automation.ui.TimerUtil
 import app.aaps.shared.tests.TestBaseWithProfile
 import com.google.common.truth.Truth.assertThat
@@ -18,6 +20,8 @@ class AutomationPluginTest : TestBaseWithProfile() {
     @Mock lateinit var persistenceLayer: PersistenceLayer
     @Mock lateinit var loop: Loop
     @Mock lateinit var locationServiceHelper: LocationServiceHelper
+    @Mock lateinit var sleepStateContainer: SleepStateContainer
+    @Mock lateinit var apsModeChangeTracker: ApsModeChangeTracker
     @Mock lateinit var timerUtil: TimerUtil
     private lateinit var automationPlugin: AutomationPlugin
 
@@ -32,7 +36,7 @@ class AutomationPluginTest : TestBaseWithProfile() {
     @BeforeEach fun prepare() {
         automationPlugin = AutomationPlugin(
             injector, rh, context, preferences, fabricPrivacy, loop, rxBus, constraintChecker, aapsLogger,
-            aapsSchedulers, config, locationServiceHelper, dateUtil, activePlugin, timerUtil
+            aapsSchedulers, config, locationServiceHelper, dateUtil, activePlugin, timerUtil, sleepStateContainer, apsModeChangeTracker
         )
     }
 

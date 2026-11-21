@@ -147,4 +147,15 @@
     <string name="triggerStepsCountDesc">Steps count per %1$s minutes %2$s %3$.0f</string>
     <string name="triggerStepsCountDropdownLabel">Measurement Duration</string>
 
+    <!--    Sleep state-->
+    <string name="triggerSleepState">Sleep state (watch)</string>
+    <string name="triggerSleepStateDesc">User %1$s for at least %2$d min</string>
+    <string name="sleep_state_asleep">asleep</string>
+    <string name="sleep_state_awake">awake</string>
+    <string name="sleep_state_for_at_least">For at least</string>
+    <string name="set_aps_mode">Set APS mode</string>
+    <string name="set_aps_mode_to">Set APS mode: %1$s</string>
+    <string name="aps_mode_not_allowed">%1$s not allowed: %2$s</string>
+    <string name="aps_mode_manual_change">Skipped: APS mode was just changed manually</string>
+
 </resources>

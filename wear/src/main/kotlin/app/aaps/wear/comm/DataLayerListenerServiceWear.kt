@@ -1,13 +1,17 @@
 package app.aaps.wear.comm
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.rx.AapsSchedulers
@@ -22,6 +26,7 @@ import app.aaps.wear.events.EventWearPreferenceChange
 import app.aaps.wear.heartrate.HeartRateListener
 import app.aaps.wear.interaction.ConfigurationActivity
 import app.aaps.wear.interaction.utils.Persistence
+import app.aaps.wear.sleep.SleepStateListener
 import app.aaps.wear.wearStepCount.StepCountListener
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityClient
@@ -64,6 +69,7 @@ class DataLayerListenerServiceWear : WearableListenerService() {
     private val disposable = CompositeDisposable()
     private var heartRateListener: HeartRateListener? = null
     private var stepCountListener: StepCountListener? = null
+    private var sleepStateListener: SleepStateListener? = null
 
     private val rxPath get() = getString(app.aaps.core.interfaces.R.string.path_rx_bridge)
     private val rxDataPath get() = getString(app.aaps.core.interfaces.R.string.path_rx_data_bridge)
@@ -92,10 +98,12 @@ class DataLayerListenerServiceWear : WearableListenerService() {
             .subscribe { event: EventWearPreferenceChange ->
                 if (event.changedKey == getString(R.string.key_heart_rate_sampling)) updateHeartRateListener()
                 if (event.changedKey == getString(R.string.key_steps_sampling)) updateStepsCountListener()
+                if (event.changedKey == getString(R.string.key_sleep_detection)) updateSleepStateListener()
             }
 
         updateHeartRateListener()
         updateStepsCountListener()
+        updateSleepStateListener()
     }
 
     override fun onCapabilityChanged(p0: CapabilityInfo) {
@@ -148,6 +156,7 @@ class DataLayerListenerServiceWear : WearableListenerService() {
 
             INTENT_WEAR_TO_MOBILE      -> sendMessage(rxPath, intent.extras?.getString(KEY_ACTION_DATA))
             INTENT_CANCEL_NOTIFICATION -> (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(CHANGE_NOTIF_ID)
+            INTENT_SLEEP_KEEP_ALIVE    -> sleepStateListener?.resend(System.currentTimeMillis())
         }
         return START_STICKY
     }
@@ -192,6 +201,21 @@ class DataLayerListenerServiceWear : WearableListenerService() {
             stepCountListener?.let { scl ->
                 disposable.remove(scl)
                 stepCountListener = null
+            }
+        }
+    }
+
+    private fun updateSleepStateListener() {
+        val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        if (sp.getBoolean(R.string.key_sleep_detection, false) && permitted) {
+            if (sleepStateListener == null) {
+                sleepStateListener = SleepStateListener(this, aapsLogger).also { ssl -> disposable += ssl }
+            }
+        } else {
+            sleepStateListener?.let { ssl ->
+                disposable.remove(ssl)
+                sleepStateListener = null
             }
         }
     }
@@ -280,6 +304,7 @@ class DataLayerListenerServiceWear : WearableListenerService() {
         val INTENT_CANCEL_BOLUS = DataLayerListenerServiceWear::class.java.name + ".CancelBolus"
         val INTENT_WEAR_TO_MOBILE = DataLayerListenerServiceWear::class.java.name + ".WearToMobile"
         val INTENT_CANCEL_NOTIFICATION = DataLayerListenerServiceWear::class.java.name + ".CancelNotification"
+        val INTENT_SLEEP_KEEP_ALIVE = DataLayerListenerServiceWear::class.java.name + ".SleepKeepAlive"
 
         //data keys
         const val KEY_ACTION_DATA = "actionData"

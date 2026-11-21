@@ -115,6 +115,7 @@ abstract class Trigger(val injector: HasAndroidInjector) {
                 TriggerTimeRange::class.java.simpleName          -> TriggerTimeRange(injector).fromJSON(data.toString())
                 TriggerWifiSsid::class.java.simpleName           -> TriggerWifiSsid(injector).fromJSON(data.toString())
                 TriggerStepsCount::class.java.simpleName         -> TriggerStepsCount(injector).fromJSON(data.toString())
+                TriggerSleepState::class.java.simpleName         -> TriggerSleepState(injector).fromJSON(data.toString())
 
                 else                                             -> TriggerConnector(injector)
             }

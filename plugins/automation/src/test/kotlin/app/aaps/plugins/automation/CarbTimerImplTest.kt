@@ -11,7 +11,9 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.Preferences
+import app.aaps.plugins.automation.services.ApsModeChangeTracker
 import app.aaps.plugins.automation.services.LocationServiceHelper
+import app.aaps.plugins.automation.services.SleepStateContainer
 import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.plugins.automation.ui.TimerUtil
 import app.aaps.shared.impl.utils.DateUtilImpl
@@ -35,6 +37,8 @@ class CarbTimerImplTest : TestBase() {
     @Mock lateinit var constraintChecker: ConstraintsChecker
     @Mock lateinit var config: Config
     @Mock lateinit var locationServiceHelper: LocationServiceHelper
+    @Mock lateinit var sleepStateContainer: SleepStateContainer
+    @Mock lateinit var apsModeChangeTracker: ApsModeChangeTracker
     @Mock lateinit var activePlugin: ActivePlugin
     @Mock lateinit var profileFunction: ProfileFunction
     @Mock lateinit var preferences: Preferences
@@ -58,7 +62,7 @@ class CarbTimerImplTest : TestBase() {
         dateUtil = DateUtilImpl(context)
         timerUtil = TimerUtil(context)
         automationPlugin = AutomationPlugin(
-            injector, rh, context, preferences, fabricPrivacy, loop, rxBus, constraintChecker, aapsLogger, aapsSchedulers, config, locationServiceHelper, dateUtil, activePlugin, timerUtil
+            injector, rh, context, preferences, fabricPrivacy, loop, rxBus, constraintChecker, aapsLogger, aapsSchedulers, config, locationServiceHelper, dateUtil, activePlugin, timerUtil, sleepStateContainer, apsModeChangeTracker
         )
     }
 

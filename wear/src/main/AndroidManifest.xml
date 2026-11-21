@@ -12,7 +12,8 @@
     <uses-permission android:name="android.permission.BODY_SENSORS" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
-    <uses-sdk tools:overrideLibrary="androidx.wear.tiles" />
+    <!-- Health Services requires API 30; usage is guarded at runtime (SleepStateListener) -->
+    <uses-sdk tools:overrideLibrary="androidx.wear.tiles,androidx.health.services.client" />
 
     <application
         android:name=".WearApp"
@@ -489,6 +490,9 @@
         </service>
 
         <receiver android:name=".complications.ComplicationTapBroadcastReceiver" />
+        <receiver
+            android:name=".sleep.KeepAliveAlarm$Receiver"
+            android:exported="false" />
 
         <activity
             android:name=".interaction.menus.MainMenuActivity"

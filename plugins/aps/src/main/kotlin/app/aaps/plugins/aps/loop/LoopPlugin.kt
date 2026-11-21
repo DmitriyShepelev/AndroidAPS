@@ -57,6 +57,7 @@ import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventAcceptOpenLoopChange
+import app.aaps.core.interfaces.rx.events.EventApsModeChange
 import app.aaps.core.interfaces.rx.events.EventDismissNotification
 import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
@@ -772,6 +773,7 @@ class LoopPlugin @Inject constructor(
         val requestedMode = preferences.get(StringKey.LoopApsMode)
         val previousMode = lastConfirmedApsMode
         val changeId = ++modeChangeId
+        rxBus.send(EventApsModeChange(requestedMode, initiator, EventApsModeChange.Status.REQUESTED))
         // Cancel any active temp basal so the new mode starts fresh and the
         // user does not have to wait for an existing TBR (e.g. zero-temp from
         // open loop) to expire before the new mode's logic takes effect.
@@ -779,6 +781,7 @@ class LoopPlugin @Inject constructor(
         if (activeTemp == null) {
             // No TBR to cancel — skip the pump round-trip and just invoke the loop.
             lastConfirmedApsMode = requestedMode
+            rxBus.send(EventApsModeChange(requestedMode, initiator, EventApsModeChange.Status.CONFIRMED))
             handler?.post { invoke(initiator, true) }
             return
         }
@@ -791,10 +794,12 @@ class LoopPlugin @Inject constructor(
                             preferences.put(StringKey.LoopApsMode, it)
                             rxBus.send(EventPreferenceChange(StringKey.LoopApsMode.key))
                         }
+                        rxBus.send(EventApsModeChange(requestedMode, initiator, EventApsModeChange.Status.FAILED))
                         uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.temp_basal_delivery_error), app.aaps.core.ui.R.raw.boluserror)
                         return
                     }
                     lastConfirmedApsMode = requestedMode
+                    rxBus.send(EventApsModeChange(requestedMode, initiator, EventApsModeChange.Status.CONFIRMED))
                     handler?.post { invoke(initiator, true) }
                 }
             }

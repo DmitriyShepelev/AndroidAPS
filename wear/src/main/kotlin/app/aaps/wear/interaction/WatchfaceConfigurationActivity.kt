@@ -12,15 +12,14 @@ import androidx.preference.PreferenceManager
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.wear.R
+import app.aaps.wear.WearApp
+import app.aaps.wear.events.EventWearPreferenceChange
 import preference.WearPreferenceActivity
 import javax.inject.Inject
 
 class WatchfaceConfigurationActivity : WearPreferenceActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
 
     @Inject lateinit var aapsLogger: AAPSLogger
-
-    @Suppress("PrivatePropertyName")
-    private val PHYSICAL_ACTIVITY = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,11 +42,11 @@ class WatchfaceConfigurationActivity : WearPreferenceActivity(), SharedPreferenc
     override fun onSharedPreferenceChanged(sp: SharedPreferences, key: String?) {
         if (key == getString(R.string.key_heart_rate_sampling) && sp.getBoolean(key, false))
             requestBodySensorPermission()
-        if (key == getString(R.string.key_steps_sampling)) {
+        if (key == getString(R.string.key_steps_sampling) || key == getString(R.string.key_sleep_detection)) {
             if (sp.getBoolean(key, false)) {
                 // Check if the permission is already granted, if not, request it
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_DENIED) {
-                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), PHYSICAL_ACTIVITY)
+                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), ACTIVITY_RECOGNITION_PERMISSION_REQUEST_CODE)
                 }
             }
         }
@@ -71,6 +70,10 @@ class WatchfaceConfigurationActivity : WearPreferenceActivity(), SharedPreferenc
             } else {
                 aapsLogger.warn(LTag.WEAR, "Sensor permission for heart rate denied")
             }
+        } else if (requestCode == ACTIVITY_RECOGNITION_PERMISSION_REQUEST_CODE) {
+            // Sleep detection registration fails without the permission; let the service retry now
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+                (application as WearApp).rxBus.send(EventWearPreferenceChange(getString(R.string.key_sleep_detection)))
         } else {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
@@ -79,5 +82,6 @@ class WatchfaceConfigurationActivity : WearPreferenceActivity(), SharedPreferenc
     companion object {
 
         private const val BODY_SENSOR_PERMISSION_REQUEST_CODE = 1
+        private const val ACTIVITY_RECOGNITION_PERMISSION_REQUEST_CODE = 2
     }
 }

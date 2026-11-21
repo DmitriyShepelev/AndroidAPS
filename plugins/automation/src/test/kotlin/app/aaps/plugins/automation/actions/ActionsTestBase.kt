@@ -19,6 +19,7 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.smsCommunicator.SmsCommunicator
 import app.aaps.core.objects.constraints.ConstraintObject
+import app.aaps.plugins.automation.services.ApsModeChangeTracker
 import app.aaps.plugins.automation.triggers.Trigger
 import app.aaps.shared.tests.TestBaseWithProfile
 import org.junit.jupiter.api.BeforeEach
@@ -67,6 +68,7 @@ ActionsTestBase : TestBaseWithProfile() {
     @Mock lateinit var loopPlugin: TestLoopPlugin
     @Mock lateinit var uel: UserEntryLogger
     @Mock lateinit var persistenceLayer: PersistenceLayer
+    @Mock lateinit var apsModeChangeTracker: ApsModeChangeTracker
 
     init {
         addInjector {
@@ -129,6 +131,15 @@ ActionsTestBase : TestBaseWithProfile() {
                 it.persistenceLayer = persistenceLayer
                 it.dateUtil = dateUtil
                 it.profileFunction = profileFunction
+            }
+            if (it is ActionSetApsMode) {
+                it.loop = loopPlugin
+                it.preferences = preferences
+                it.constraintChecker = constraintsChecker
+                it.rxBus = rxBus
+                it.uel = uel
+                it.apsModeChangeTracker = apsModeChangeTracker
+                it.dateUtil = dateUtil
             }
             if (it is Trigger) {
                 it.rh = rh

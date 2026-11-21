@@ -19,6 +19,7 @@ import app.aaps.core.interfaces.pump.PumpEnactResult
 import app.aaps.core.interfaces.queue.Callback
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
+import app.aaps.core.interfaces.rx.events.EventApsModeChange
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.keys.StringKey
 import app.aaps.core.nssdk.interfaces.RunningConfiguration
@@ -138,9 +139,16 @@ class LoopPluginTest : TestBaseWithProfile() {
         `when`(virtualPumpPlugin.pumpDescription).thenReturn(pumpDescription)
         `when`(processedTbrEbData.getTempBasalIncludingConvertedExtended(anyLong())).thenReturn(null)
 
+        val events = mutableListOf<EventApsModeChange>()
+        rxBus.toObservable(EventApsModeChange::class.java).subscribe { events.add(it) }
+
         loopPlugin.handleApsModeChange("test-without-tbr")
 
         verify(commandQueue, never()).cancelTempBasal(anyBoolean(), any())
+        assertThat(events.map { it.initiator to it.status }).containsExactly(
+            "test-without-tbr" to EventApsModeChange.Status.REQUESTED,
+            "test-without-tbr" to EventApsModeChange.Status.CONFIRMED
+        ).inOrder()
     }
 
     @Test
@@ -158,6 +166,9 @@ class LoopPluginTest : TestBaseWithProfile() {
         val handler = mock(Handler::class.java)
         LoopPlugin::class.java.getDeclaredField("handler").apply { isAccessible = true }.set(loopPlugin, handler)
 
+        val events = mutableListOf<EventApsModeChange>()
+        rxBus.toObservable(EventApsModeChange::class.java).subscribe { events.add(it) }
+
         loopPlugin.handleApsModeChange("mode-change")
         val callback = ArgumentCaptor.forClass(Callback::class.java)
         verify(commandQueue).cancelTempBasal(eq(true), callback.capture())
@@ -170,6 +181,7 @@ class LoopPluginTest : TestBaseWithProfile() {
         verify(handler, never()).post(any())
         verify(preferences).put(StringKey.LoopApsMode, ApsMode.CLOSED.name)
         verify(uiInteraction).runAlarm(anyString(), anyString(), anyInt())
+        assertThat(events.map { it.status }).containsExactly(EventApsModeChange.Status.REQUESTED, EventApsModeChange.Status.FAILED).inOrder()
     }
 
     @Test

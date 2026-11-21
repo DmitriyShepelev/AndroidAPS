@@ -5,7 +5,9 @@ import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.receivers.ReceiverStatusStore
 import app.aaps.implementation.iob.GlucoseStatusProviderImpl
 import app.aaps.plugins.automation.AutomationPlugin
+import app.aaps.plugins.automation.services.ApsModeChangeTracker
 import app.aaps.plugins.automation.services.LastLocationDataContainer
+import app.aaps.plugins.automation.services.SleepStateContainer
 import app.aaps.shared.tests.TestBaseWithProfile
 import org.junit.jupiter.api.BeforeEach
 import org.mockito.Mock
@@ -18,6 +20,8 @@ open class TriggerTestBase : TestBaseWithProfile() {
     @Mock lateinit var automationPlugin: AutomationPlugin
     @Mock lateinit var receiverStatusStore: ReceiverStatusStore
     @Mock lateinit var persistenceLayer: PersistenceLayer
+    @Mock lateinit var sleepStateContainer: SleepStateContainer
+    @Mock lateinit var apsModeChangeTracker: ApsModeChangeTracker
 
     @BeforeEach
     fun prepareMock1() {
@@ -58,6 +62,10 @@ open class TriggerTestBase : TestBaseWithProfile() {
             }
             if (it is TriggerWifiSsid) {
                 it.receiverStatusStore = receiverStatusStore
+            }
+            if (it is TriggerSleepState) {
+                it.sleepStateContainer = sleepStateContainer
+                it.apsModeChangeTracker = apsModeChangeTracker
             }
         }
     }
