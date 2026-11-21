@@ -323,10 +323,15 @@ class OmnipodDashPumpPlugin @Inject constructor(
             omnipodManager
                 .getStatus(ResponseType.StatusResponseType.DEFAULT_STATUS_RESPONSE)
                 .ignoreElements(),
-            history.updateFromState(podStateManager),
-            podStateManager.updateActiveCommand()
-                .map { handleCommandConfirmation(it) }
-                .ignoreElement(),
+            // Plain status reads usually have no pending command to reconcile; skip to avoid error-level log noise
+            Completable.defer {
+                if (podStateManager.activeCommand == null) Completable.complete()
+                else history.updateFromState(podStateManager).andThen(
+                    podStateManager.updateActiveCommand()
+                        .map { handleCommandConfirmation(it) }
+                        .ignoreElement()
+                )
+            },
             verifyPumpState(),
             checkPodKaput(),
         )
@@ -448,11 +453,13 @@ class OmnipodDashPumpPlugin @Inject constructor(
     }
 
     private fun suspendDeliveryIfActive(): Completable = Completable.defer {
+        var suspendHistoryId: Long? = null
         if (podStateManager.deliveryStatus == DeliveryStatus.SUSPENDED)
             Completable.complete()
         else
             executeProgrammingCommand(
-                historyEntry = history.createRecord(OmnipodCommandType.SUSPEND_DELIVERY),
+                historyEntry = history.createRecord(OmnipodCommandType.SUSPEND_DELIVERY)
+                    .doOnSuccess { suspendHistoryId = it },
                 command = omnipodManager.suspendDelivery(hasBasalBeepEnabled())
                     .filter { podEvent -> podEvent.isCommandSent() }
                     .map {
@@ -469,6 +476,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
                     Notification.FAILED_UPDATE_PROFILE,
                     rh.gs(R.string.suspend_delivery_is_unconfirmed),
                     app.aaps.core.ui.R.raw.boluserror,
+                    suspendHistoryId,
                 )
             }
     }
@@ -893,14 +901,17 @@ class OmnipodDashPumpPlugin @Inject constructor(
             } else {
                 // enforceNew == true
                 aapsLogger.info(LTag.PUMP, "Canceling existing temp basal")
+                var cancelHistoryId: Long? = null
                 executeProgrammingCommand(
-                    historyEntry = history.createRecord(OmnipodCommandType.CANCEL_TEMPORARY_BASAL),
+                    historyEntry = history.createRecord(OmnipodCommandType.CANCEL_TEMPORARY_BASAL)
+                        .doOnSuccess { cancelHistoryId = it },
                     command = omnipodManager.stopTempBasal(hasTempBasalBeepEnabled()).ignoreElements()
                 ).doFinally {
                     notifyOnUnconfirmed(
                         Notification.OMNIPOD_TBR_ALERTS,
                         rh.gs(R.string.cancelling_temp_basal_might_have_failed),
                         app.aaps.core.ui.R.raw.boluserror,
+                        cancelHistoryId,
                     )
                 }
             }
@@ -960,11 +971,19 @@ class OmnipodDashPumpPlugin @Inject constructor(
         }.toPumpEnactResultImpl()
     }
 
-    private fun notifyOnUnconfirmed(notificationId: Int, msg: String, sound: Int?) {
-        if (podStateManager.activeCommand != null) {
-            aapsLogger.debug(LTag.PUMP, "Notification for active command: ${podStateManager.activeCommand}")
-            showNotification(notificationId, msg, Notification.URGENT, sound)
+    /**
+     * @param historyId when set, only notify if the still-active command is this one. Needed when the
+     *   command runs as `pre` of another programming command: doFinally then fires after the next command
+     *   has already become active, which would otherwise look like this command was unconfirmed.
+     */
+    private fun notifyOnUnconfirmed(notificationId: Int, msg: String, sound: Int?, historyId: Long? = null) {
+        val activeCommand = podStateManager.activeCommand ?: return
+        if (historyId != null && activeCommand.historyId != historyId) {
+            aapsLogger.debug(LTag.PUMP, "Command $historyId confirmed, active command is a newer one: $activeCommand")
+            return
         }
+        aapsLogger.debug(LTag.PUMP, "Notification for active command: $activeCommand")
+        showNotification(notificationId, msg, Notification.URGENT, sound)
     }
 
     private fun Completable.toPumpEnactResultImpl(): PumpEnactResult {
