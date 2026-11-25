@@ -515,6 +515,7 @@
     <string name="meal_logger_correction_above_target">Above target - add insulin</string>
     <string name="meal_logger_correction_below_target">Below target - reduce insulin</string>
     <string name="meal_logger_correction_on_target">On target - no correction needed</string>
+    <string name="meal_logger_correction_unavailable">Correction: unavailable (no current BG or profile)</string>
     
     <!-- AI-Suggested Dose -->
     <string name="meal_logger_ai_suggestion_enabled">Enable AI Dose Suggestions</string>

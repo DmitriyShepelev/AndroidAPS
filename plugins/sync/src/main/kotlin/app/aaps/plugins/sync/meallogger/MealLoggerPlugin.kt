@@ -926,7 +926,7 @@ class MealLoggerPlugin @Inject constructor(
     /**
      * Data class for correction dose calculation result
      */
-    private data class CorrectionDoseData(
+    data class CorrectionDoseData(
         val currentBgMgdl: Double,
         val targetBgMgdl: Double,
         val isfMgdl: Double,
@@ -938,7 +938,7 @@ class MealLoggerPlugin @Inject constructor(
      * Formula: Correction = (Current BG - Target BG) / ISF
      * Returns null if current BG data is not available
      */
-    private fun calculateCorrectionDose(): CorrectionDoseData? {
+    fun calculateCorrectionDose(): CorrectionDoseData? {
         // Try to get current BG from multiple sources
         var currentBgMgdl: Double? = null
         

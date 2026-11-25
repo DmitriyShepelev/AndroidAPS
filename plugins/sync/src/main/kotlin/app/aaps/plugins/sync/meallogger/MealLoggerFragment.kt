@@ -414,6 +414,7 @@ class MealLoggerFragment : DaggerFragment() {
         }
         displayTime()
         time.setOnClickListener { showDateTimePicker(takenAt) { takenAt = it; displayTime() } }
+        if (existing == null) addInjectionCorrectionInfo(fields)
         fields.addView(android.widget.TextView(requireContext()).apply { text = rh.gs(R.string.meal_logger_insulin_type) })
         fields.addView(type)
         fields.addView(units)
@@ -457,6 +458,55 @@ class MealLoggerFragment : DaggerFragment() {
             }
         }
         dialog.show()
+    }
+
+    private fun addInjectionCorrectionInfo(fields: android.widget.LinearLayout) {
+        val correction = mealLoggerPlugin.calculateCorrectionDose()
+        if (correction == null) {
+            fields.addView(android.widget.TextView(requireContext()).apply {
+                text = rh.gs(R.string.meal_logger_correction_unavailable)
+                setPadding(0, 0, 0, 16)
+            })
+            return
+        }
+        val dose = correction.correctionDose
+        fields.addView(android.widget.TextView(requireContext()).apply {
+            text = rh.gs(R.string.meal_logger_correction_dose, dose)
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            val typedValue = android.util.TypedValue()
+            when {
+                dose > 0.5 -> {
+                    context.theme.resolveAttribute(com.google.android.material.R.attr.colorError, typedValue, true)
+                    setTextColor(typedValue.data)
+                }
+                dose < -0.5 -> {
+                    context.theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true)
+                    setTextColor(typedValue.data)
+                }
+                else -> setTextColor(android.graphics.Color.GRAY)
+            }
+        })
+        fields.addView(android.widget.TextView(requireContext()).apply {
+            text = if (mealLoggerPlugin.isUserUsingMmolL()) {
+                rh.gs(
+                    R.string.meal_logger_correction_info_mmol,
+                    correction.currentBgMgdl / 18.0, correction.targetBgMgdl / 18.0, correction.isfMgdl / 18.0
+                )
+            } else {
+                rh.gs(R.string.meal_logger_correction_info, correction.currentBgMgdl, correction.targetBgMgdl, correction.isfMgdl)
+            }
+        })
+        fields.addView(android.widget.TextView(requireContext()).apply {
+            text = rh.gs(
+                when {
+                    dose > 0.5 -> R.string.meal_logger_correction_above_target
+                    dose < -0.5 -> R.string.meal_logger_correction_below_target
+                    else -> R.string.meal_logger_correction_on_target
+                }
+            )
+            setPadding(0, 0, 0, 16)
+        })
     }
 
     /** One tap records a workout at the current time; name, time and notes can be corrected from History. */
