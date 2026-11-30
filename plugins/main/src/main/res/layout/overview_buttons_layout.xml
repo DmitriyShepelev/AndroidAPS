@@ -17,6 +17,17 @@
         android:textColor="?attr/acceptTempButtonColor"
         android:visibility="gone" />
 
+    <app.aaps.core.ui.elements.SingleClickButton
+        android:id="@+id/stop_bolus_button"
+        style="@style/ButtonSmallFontStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="5dp"
+        android:paddingEnd="5dp"
+        android:text="@string/stop_bolus_in_progress"
+        android:textColor="?attr/urgentColor"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/user_buttons_layout"
         android:layout_width="match_parent"

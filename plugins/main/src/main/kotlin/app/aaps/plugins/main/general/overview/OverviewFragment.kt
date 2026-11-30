@@ -52,19 +52,23 @@ import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.profile.ProfileUtil
 import app.aaps.core.interfaces.protection.ProtectionCheck
 import app.aaps.core.interfaces.pump.defs.determineCorrectBolusStepSize
+import app.aaps.core.interfaces.queue.Command
 import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
 import app.aaps.core.interfaces.rx.events.EventAcceptOpenLoopChange
 import app.aaps.core.interfaces.rx.events.EventBucketedDataCreated
+import app.aaps.core.interfaces.rx.events.EventDismissBolusProgressIfRunning
 import app.aaps.core.interfaces.rx.events.EventEffectiveProfileSwitchChanged
 import app.aaps.core.interfaces.rx.events.EventExtendedBolusChange
 import app.aaps.core.interfaces.rx.events.EventInitializationChanged
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
 import app.aaps.core.interfaces.rx.events.EventNewOpenLoopNotification
+import app.aaps.core.interfaces.rx.events.EventOverviewBolusProgress
 import app.aaps.core.interfaces.rx.events.EventPreferenceChange
 import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
+import app.aaps.core.interfaces.rx.events.EventQueueChanged
 import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.interfaces.rx.events.EventScale
 import app.aaps.core.interfaces.rx.events.EventTempBasalChange
@@ -171,6 +175,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
     private var carbAnimation: AnimationDrawable? = null
     private var lastUserAction = ""
+    private var stoppingBolus: Command? = null
 
     private var _binding: OverviewFragmentBinding? = null
 
@@ -245,6 +250,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         binding.tempTarget.setOnClickListener(this)
         binding.tempTarget.setOnLongClickListener(this)
         binding.buttonsLayout.acceptTempButton.setOnClickListener(this)
+        binding.buttonsLayout.stopBolusButton.setOnClickListener(this)
         binding.buttonsLayout.treatmentButton.setOnClickListener(this)
         binding.buttonsLayout.wizardButton.setOnClickListener(this)
         binding.buttonsLayout.calibrationButton.setOnClickListener(this)
@@ -351,6 +357,18 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .toObservable(EventTempBasalChange::class.java)
             .observeOn(aapsSchedulers.io)
             .subscribe({ updateTemporaryBasal() }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventQueueChanged::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ updateStopBolusButton() }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventOverviewBolusProgress::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ updateStopBolusButton() }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventDismissBolusProgressIfRunning::class.java)
+            .observeOn(aapsSchedulers.main)
+            .subscribe({ updateStopBolusButton() }, fabricPrivacy::logException)
 
         refreshLoop = Runnable {
             refreshAll()
@@ -361,6 +379,35 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         handler.post { refreshAll() }
         updatePumpStatus()
         updateCalcProgress()
+        updateStopBolusButton()
+    }
+
+    // Covers loop SMBs (which have no progress dialog) and manual boluses whose dialog was closed.
+    private fun updateStopBolusButton() {
+        val button = _binding?.buttonsLayout?.stopBolusButton ?: return
+        if (!commandQueue.bolusInQueue()) {
+            stoppingBolus = null
+            button.visibility = View.GONE
+            return
+        }
+        // A later bolus must not inherit the "stopping" state of one already cancelled.
+        val stopping = stoppingBolus != null && stoppingBolus === commandQueue.performing()
+        if (!stopping) stoppingBolus = null
+        button.visibility = View.VISIBLE
+        button.isEnabled = !stopping
+        button.text = rh.gs(if (stopping) R.string.stopping_bolus else R.string.stop_bolus_in_progress)
+    }
+
+    private fun stopBolus() {
+        if (!commandQueue.bolusInQueue()) {
+            updateStopBolusButton()
+            return
+        }
+        aapsLogger.debug(LTag.UI, "Stop bolus pressed in overview")
+        stoppingBolus = commandQueue.performing()
+        uel.log(Action.CANCEL_BOLUS, Sources.Overview, EventOverviewBolusProgress.status)
+        commandQueue.cancelAllBoluses(null)
+        updateStopBolusButton()
     }
 
     fun refreshAll() {
@@ -371,6 +418,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             updateSensitivity()
             updateGraph()
             updateNotification()
+            updateStopBolusButton()
         }
         updateBg()
         updateTemporaryBasal()
@@ -394,6 +442,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (childFragmentManager.isStateSaved) return
         activity?.let { activity ->
             when (v.id) {
+                R.id.stop_bolus_button   -> stopBolus()
+
                 R.id.treatment_button    -> protectionCheck.queryProtection(
                     activity,
                     ProtectionCheck.Protection.BOLUS,

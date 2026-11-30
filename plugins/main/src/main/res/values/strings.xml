@@ -231,6 +231,8 @@
     <string name="a11y_blood_glucose">blood glucose</string>
     <string name="a11y_bg_outdated">outdated</string>
     <string name="set_basal_question">Accept new temp basal:</string>
+    <string name="stop_bolus_in_progress">Stop bolus in progress</string>
+    <string name="stopping_bolus">Stopping bolus…</string>
     <string name="overview_cgm">CGM</string>
     <string name="overview">Overview</string>
     <string name="overview_shortname">HOME</string>
