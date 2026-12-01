@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import app.aaps.core.data.iob.CobInfo
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.db.ProcessedTbrEbData
@@ -32,10 +33,13 @@ import app.aaps.core.objects.extensions.generateCOBString
 import app.aaps.core.objects.extensions.round
 import app.aaps.core.objects.extensions.toStringShort
 import app.aaps.plugins.main.R
+import app.aaps.plugins.main.iob.iobCobCalculator.IobCobCalculatorPlugin
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 @Suppress("PrivatePropertyName", "DEPRECATION")
 @Singleton
@@ -148,20 +152,19 @@ class PersistentNotificationPlugin @Inject constructor(
             //IOB
             val bolusIob = iobCobCalculator.calculateIobFromBolus().round()
             val basalIob = iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round()
-            line2 =
-                rh.gs(app.aaps.core.ui.R.string.treatments_iob_label_string) + " " + rh.gs(app.aaps.core.ui.R.string.format_insulin_units, (bolusIob.iob + basalIob.basaliob)) + " " + rh.gs(
-                    app.aaps.core.ui.R
-                        .string.cob
-                ) + ": " + iobCobCalculator.getCobInfo(
-                    "PersistentNotificationPlugin"
-                ).generateCOBString(decimalFormatter)
-            val line2aa =
-                rh.gs(app.aaps.core.ui.R.string.treatments_iob_label_string) + " " + rh.gs(app.aaps.core.ui.R.string.format_insulin_units, (bolusIob.iob + basalIob.basaliob)) + ". " + rh.gs(
-                    app.aaps.core.ui.R
-                        .string.cob
-                ) + ": " + iobCobCalculator.getCobInfo(
-                    "PersistentNotificationPlugin"
-                ).generateCOBString(decimalFormatter) + "."
+            val totalIob = bolusIob.iob + basalIob.basaliob
+            var iobText = rh.gs(app.aaps.core.ui.R.string.treatments_iob_label_string) + " " +
+                rh.gs(app.aaps.core.ui.R.string.format_insulin_units, totalIob)
+            val perInsulin = (iobCobCalculator as? IobCobCalculatorPlugin)?.calculateBolusIobByInsulinLabel()
+                ?.mapValues { it.value.iob }
+                ?.let { iobByInsulinType(it, activePlugins.activeInsulin.friendlyName, totalIob) }
+                .orEmpty()
+            if (perInsulin.isNotEmpty())
+                iobText += " (" + perInsulin.joinToString(", ") { (label, iob) -> label + " " + rh.gs(app.aaps.core.ui.R.string.format_insulin_units, iob) } + ")"
+            val cobInfo = iobCobCalculator.getCobInfo("PersistentNotificationPlugin")
+            val cobText = if (showCob(cobInfo)) rh.gs(app.aaps.core.ui.R.string.cob) + ": " + cobInfo.generateCOBString(decimalFormatter) else null
+            line2 = iobText + (cobText?.let { " $it" } ?: "")
+            val line2aa = "$iobText." + (cobText?.let { " $it." } ?: "")
             line3 = rh.gs(app.aaps.core.ui.R.string.pump_base_basal_rate, pump.baseBasalRate)
             var line3aa = rh.gs(app.aaps.core.ui.R.string.pump_base_basal_rate, pump.baseBasalRate) + "."
             line3 += " - " + profileFunction.getProfileName()
@@ -209,7 +212,11 @@ class PersistentNotificationPlugin @Inject constructor(
         builder.setSmallIcon(iconsProvider.getNotificationIcon())
         builder.setLargeIcon(rh.decodeResource(iconsProvider.getIcon()))
         builder.setContentTitle(line1)
-        if (line2 != null) builder.setContentText(line2)
+        if (line2 != null) {
+            builder.setContentText(line2)
+            // The per-insulin breakdown can exceed one line; show it in full when expanded.
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(line2))
+        }
         if (line3 != null) builder.setSubText(line3)
         /// Android Auto
         if (unreadConversationBuilder != null) {
@@ -224,5 +231,28 @@ class PersistentNotificationPlugin @Inject constructor(
         val notification = builder.build()
         mNotificationManager.notify(notificationHolder.notificationID, notification)
         notificationHolder.notification = notification
+    }
+
+    companion object {
+
+        private const val MIN_DISPLAYED_IOB = 0.005
+
+        /**
+         * Non-zero IOB per insulin type, pump insulin first. Everything not attributed to another
+         * type (pump boluses, basal and extended-bolus IOB) is pump insulin, so the parts sum to the total.
+         */
+        internal fun iobByInsulinType(bolusIobByLabel: Map<String, Double>, pumpInsulin: String, totalIob: Double): List<Pair<String, Double>> {
+            val totals = LinkedHashMap<String, Double>()
+            val others = bolusIobByLabel.filterKeys { it != pumpInsulin }
+            totals[pumpInsulin] = totalIob - others.values.sum()
+            totals.putAll(others)
+            return totals.filterValues { abs(it) >= MIN_DISPLAYED_IOB }.toList()
+        }
+
+        /** COB is omitted when it would read 0g with no future carbs; unknown COB is still shown. */
+        internal fun showCob(cobInfo: CobInfo): Boolean {
+            val cob = cobInfo.displayCob ?: return true
+            return cob.roundToLong() != 0L || cobInfo.futureCarbs > 0
+        }
     }
 }
