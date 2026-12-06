@@ -41,3 +41,8 @@ dependencies {
     ksp(libs.com.google.dagger.android.processor)
     ksp(libs.androidx.room.compiler)
 }
+
+tasks.withType<Test>().configureEach {
+    // The stored DASH state includes a command error that Gson inspects reflectively.
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+}

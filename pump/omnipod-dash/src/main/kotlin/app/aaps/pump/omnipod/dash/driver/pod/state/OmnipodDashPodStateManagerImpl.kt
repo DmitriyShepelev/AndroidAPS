@@ -24,6 +24,7 @@ import app.aaps.pump.omnipod.dash.driver.pod.response.AlarmStatusResponse
 import app.aaps.pump.omnipod.dash.driver.pod.response.DefaultStatusResponse
 import app.aaps.pump.omnipod.dash.driver.pod.response.SetUniqueIdResponse
 import app.aaps.pump.omnipod.dash.driver.pod.response.VersionResponse
+import app.aaps.pump.omnipod.dash.ui.DashZeroReservoirNotification
 import com.google.gson.Gson
 import io.reactivex.rxjava3.core.Completable
 import io.reactivex.rxjava3.core.Maybe
@@ -43,7 +44,8 @@ import javax.inject.Singleton
 class OmnipodDashPodStateManagerImpl @Inject constructor(
     private val logger: AAPSLogger,
     private val sharedPreferences: SP,
-    private val rxBus: RxBus
+    private val rxBus: RxBus,
+    private val zeroReservoirNotification: DashZeroReservoirNotification
 ) : OmnipodDashPodStateManager {
 
     private var podState: PodState
@@ -609,6 +611,11 @@ class OmnipodDashPodStateManagerImpl @Inject constructor(
             podState.activationTime = System.currentTimeMillis() - (response.minutesSinceActivation * 60_000)
         }
 
+        if (response.podStatus.isRunning() && response.reservoirPulsesRemaining == 0.toShort() && !podState.zeroReservoirAlertShown) {
+            podState.zeroReservoirAlertShown = zeroReservoirNotification.show()
+        } else if (response.podStatus == PodStatus.DEACTIVATED && podState.zeroReservoirAlertShown) {
+            zeroReservoirNotification.dismiss()
+        }
         store()
         rxBus.send(EventOmnipodDashPumpValuesChanged())
     }
@@ -699,6 +706,7 @@ class OmnipodDashPodStateManagerImpl @Inject constructor(
     }
 
     override fun reset() {
+        if (podState.zeroReservoirAlertShown) zeroReservoirNotification.dismiss()
         podState = PodState()
         store()
     }
@@ -750,6 +758,7 @@ class OmnipodDashPodStateManagerImpl @Inject constructor(
         var timeZoneOffset: Int? = null,
         var timeZoneUpdated: Long? = null,
         var alarmSynced: Boolean = false,
+        var zeroReservoirAlertShown: Boolean = false,
         var suspendAlertsEnabled: Boolean = false,
 
         var bleVersion: SoftwareVersion? = null,
