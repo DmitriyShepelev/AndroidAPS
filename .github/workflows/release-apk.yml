@@ -88,13 +88,15 @@ jobs:
           echo "📦 Releasing version: $VERSION"
 
       - name: Decode keystore from secrets
+        env:
+          KEYSTORE_SET: ${{ secrets.KEYSTORE_SET }}
         run: |
           set -euo pipefail
-          if [ -z "${{ secrets.KEYSTORE_SET }}" ]; then
+          if [ -z "${KEYSTORE_SET:-}" ]; then
             echo "❌ KEYSTORE_SET secret not configured."
             exit 1
           fi
-          DECODED=$(echo "${{ secrets.KEYSTORE_SET }}" | base64 -d)
+          DECODED=$(printf '%s' "$KEYSTORE_SET" | base64 -d)
           KEYSTORE_BASE64=$(echo "$DECODED" | cut -d'|' -f1)
           KEYSTORE_PASSWORD=$(echo "$DECODED" | cut -d'|' -f2)
           KEY_ALIAS=$(echo "$DECODED" | cut -d'|' -f3)
