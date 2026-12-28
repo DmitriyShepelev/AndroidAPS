@@ -12,6 +12,7 @@ import app.aaps.core.interfaces.queue.CommandQueue
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.AapsSchedulers
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.events.EventDismissNotification
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.interfaces.ui.UiInteraction
 import app.aaps.core.interfaces.utils.DateUtil
@@ -43,7 +44,10 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mockito
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -84,6 +88,9 @@ class OmnipodDashPumpPluginTest {
     private val pumpSync = Mockito.mock(PumpSync::class.java)
     private val instantiator = Mockito.mock(Instantiator::class.java)
     private val rh = Mockito.mock(ResourceHelper::class.java)
+    private val sp = Mockito.mock(SP::class.java)
+    private val rxBus = Mockito.mock(RxBus::class.java)
+    private val dateUtil = Mockito.mock(DateUtil::class.java)
     private val uiInteraction = Mockito.mock(UiInteraction::class.java)
     private val successResult = Mockito.mock(PumpEnactResult::class.java, Answers.RETURNS_SELF)
     private val failureResult = Mockito.mock(PumpEnactResult::class.java, Answers.RETURNS_SELF)
@@ -95,9 +102,9 @@ class OmnipodDashPumpPluginTest {
         `when`(instantiator.providePumpEnactResult()).thenReturn(successResult, failureResult)
         `when`(rh.gs(anyInt())).thenReturn("uncertain command")
         plugin = OmnipodDashPumpPlugin(
-            manager, podState, Mockito.mock(SP::class.java), Mockito.mock(ProfileFunction::class.java),
-            history, pumpSync, Mockito.mock(RxBus::class.java), Mockito.mock(AapsSchedulers::class.java),
-            Mockito.mock(FabricPrivacy::class.java), Mockito.mock(DateUtil::class.java), uiInteraction,
+            manager, podState, sp, Mockito.mock(ProfileFunction::class.java),
+            history, pumpSync, rxBus, Mockito.mock(AapsSchedulers::class.java),
+            Mockito.mock(FabricPrivacy::class.java), dateUtil, uiInteraction,
             Mockito.mock(DecimalFormatter::class.java), instantiator, Mockito.mock(AAPSLogger::class.java),
             rh, Mockito.mock(CommandQueue::class.java), Mockito.mock(DashHistoryDatabase::class.java)
         )
@@ -213,5 +220,85 @@ class OmnipodDashPumpPluginTest {
 
         assertSame(result, plugin.deliverTreatment(DetailedBolusInfo().apply { insulin = 1.0 }))
         verify(result).success(false)
+    }
+
+    private fun at(day: Int, hour: Int, minute: Int = 0) = ZonedDateTime.of(2026, 1, day, hour, minute, 0, 0, ZoneId.of("UTC"))
+
+    private fun runningPod(expiry: ZonedDateTime, activationTime: Long = 1L, enabled: Boolean = true, reminderHour: Int = 21) {
+        `when`(sp.getBoolean(R.string.key_omnipod_dash_overnight_expiration_reminder_enabled, true)).thenReturn(enabled)
+        `when`(sp.getInt(R.string.key_omnipod_dash_overnight_expiration_reminder_hour, 21)).thenReturn(reminderHour)
+        `when`(sp.getInt(R.string.key_omnipod_dash_overnight_expiration_wake_hour, 8)).thenReturn(8)
+        `when`(dateUtil.dateAndTimeString(expiry.toInstant().toEpochMilli())).thenReturn("expiry")
+        `when`(dateUtil.dateAndTimeString(expiry.plusHours(8).toInstant().toEpochMilli())).thenReturn("shutdown")
+        `when`(rh.gs(R.string.omnipod_dash_overnight_expiration_reminder, "expiry", "shutdown")).thenReturn("replace pod")
+        `when`(podState.isPodRunning).thenReturn(true)
+        `when`(podState.uniqueId).thenReturn(4241L)
+        `when`(podState.activationTime).thenReturn(activationTime)
+        `when`(podState.expiry).thenReturn(expiry)
+    }
+
+    private fun verifyReminders(count: Int) =
+        verify(uiInteraction, times(count)).addNotificationWithSound(
+            Notification.OMNIPOD_POD_EXPIRES_OVERNIGHT, "replace pod", Notification.NORMAL, null
+        )
+
+    private fun dismissals() = Mockito.mockingDetails(rxBus).invocations
+        .count { (it.arguments.firstOrNull() as? EventDismissNotification)?.id == Notification.OMNIPOD_POD_EXPIRES_OVERNIGHT }
+
+    @Test
+    fun overnightReminderWaitsForEveningAndShowsOncePerPod() {
+        runningPod(expiry = at(2, 3))
+
+        plugin.updateOvernightExpirationReminder(at(1, 20, 59))
+        verifyReminders(0)
+
+        plugin.updateOvernightExpirationReminder(at(1, 21))
+        plugin.updateOvernightExpirationReminder(at(2, 0, 30))
+        verifyReminders(1)
+    }
+
+    @Test
+    fun overnightReminderCoversPodAlreadyInGracePeriod() {
+        runningPod(expiry = at(1, 18))
+
+        plugin.updateOvernightExpirationReminder(at(1, 21))
+        verifyReminders(1)
+    }
+
+    @Test
+    fun overnightReminderSkipsPodExpiringAfterWakeUp() {
+        runningPod(expiry = at(2, 8))
+
+        plugin.updateOvernightExpirationReminder(at(1, 21))
+        plugin.updateOvernightExpirationReminder(at(2, 7, 59))
+        verifyReminders(0)
+    }
+
+    @Test
+    fun overnightReminderSupportsReminderHourAfterMidnight() {
+        runningPod(expiry = at(2, 5), reminderHour = 1)
+
+        plugin.updateOvernightExpirationReminder(at(1, 23))
+        verifyReminders(0)
+        plugin.updateOvernightExpirationReminder(at(2, 1))
+        verifyReminders(1)
+    }
+
+    @Test
+    fun overnightReminderIsDismissedWhenDisabledOrPodReplaced() {
+        runningPod(expiry = at(2, 3))
+        plugin.updateOvernightExpirationReminder(at(1, 21))
+
+        runningPod(expiry = at(4, 21, 30), activationTime = 2L)
+        plugin.updateOvernightExpirationReminder(at(1, 21, 30))
+        assertEquals(1, dismissals())
+        verifyReminders(1)
+
+        plugin.updateOvernightExpirationReminder(at(4, 21))
+        verifyReminders(2)
+        runningPod(expiry = at(4, 21, 30), activationTime = 2L, enabled = false)
+        plugin.updateOvernightExpirationReminder(at(4, 21, 1))
+        assertEquals(2, dismissals())
+        verifyReminders(2)
     }
 }

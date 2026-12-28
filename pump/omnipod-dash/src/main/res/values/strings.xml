@@ -37,6 +37,16 @@
     <string name="key_omnipod_common_notification_delivery_suspended_sound_enabled" translatable="false">AAPS.Omnipod.notification_delivery_suspended_sound_enabled</string>
     <string name="omnipod_common_preferences_notification_delivery_suspended_sound_enabled">Sound when delivery suspended notification enabled</string>
 
+    <!-- Omnipod Dash - Overnight expiration reminder -->
+    <string name="key_omnipod_dash_overnight_expiration_reminder_enabled" translatable="false">AAPS.OmnipodDash.overnight_expiration_reminder_enabled</string>
+    <string name="key_omnipod_dash_overnight_expiration_reminder_hour" translatable="false">AAPS.OmnipodDash.overnight_expiration_reminder_hour</string>
+    <string name="key_omnipod_dash_overnight_expiration_wake_hour" translatable="false">AAPS.OmnipodDash.overnight_expiration_wake_hour</string>
+    <string name="omnipod_dash_preferences_overnight_expiration_reminder_enabled">Replace Pod before sleep reminder</string>
+    <string name="omnipod_dash_preferences_overnight_expiration_reminder_enabled_summary">Show a phone notification in the evening if the Pod will expire before you wake up</string>
+    <string name="omnipod_dash_preferences_overnight_expiration_reminder_hour">Evening reminder hour (0–23)</string>
+    <string name="omnipod_dash_preferences_overnight_expiration_wake_hour">Wake-up hour (0–23)</string>
+    <string name="omnipod_dash_overnight_expiration_reminder">Replace the Pod before going to sleep. Pod expiry: %1$s. Insulin delivery stops: %2$s.</string>
+
     <!-- Exceptions -->
     <string name="omnipod_dash_failed_to_connect">Failed to connect to pod</string>
     <string name="omnipod_dash_found_too_many_pods">Found too many pods for activation</string>

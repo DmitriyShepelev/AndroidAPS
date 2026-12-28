@@ -86,6 +86,7 @@ import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import org.json.JSONObject
 import java.time.Duration
+import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.util.Date
 import java.util.concurrent.CountDownLatch
@@ -121,6 +122,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
 
     private var statusChecker: Runnable
     private var nextPodWarningCheck: Long = 0
+    private var overnightReminderShownForPod: Long? = null
     @Volatile var stopConnecting: CountDownLatch? = null
     private var disposables: CompositeDisposable = CompositeDisposable()
 
@@ -130,6 +132,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
         private const val BOLUS_RETRIES = 5 // number of retries for cancel/get bolus status
         private const val STATUS_CHECK_INTERVAL_MS = (60L * 1000)
         private const val RESERVOIR_OVER_50_UNITS_DEFAULT = 75.0
+        private const val POD_GRACE_PERIOD_HOURS = 8L // insulin delivery continues this long after expiry
 
         private val pluginDescription = PluginDescription()
             .mainType(PluginType.PUMP)
@@ -147,6 +150,7 @@ class OmnipodDashPumpPlugin @Inject constructor(
         statusChecker = Runnable {
             refreshStatusOnUnacknowledgedCommands()
             updatePodWarnings()
+            updateOvernightExpirationReminder(ZonedDateTime.now())
             aapsLogger.info(LTag.PUMP, "statusChecker")
 
             try {
@@ -206,6 +210,39 @@ class OmnipodDashPumpPlugin @Inject constructor(
                 }
             }
             nextPodWarningCheck = DateTimeUtil.getTimeInFutureFromMinutes(15)
+        }
+    }
+
+    /** Reminds once per pod, in the evening, when the pod expires before the user wakes up. */
+    internal fun updateOvernightExpirationReminder(now: ZonedDateTime) {
+        val enabled = sp.getBoolean(R.string.key_omnipod_dash_overnight_expiration_reminder_enabled, true)
+        // uniqueId is the same for every pod, so identify the pod by its activation time
+        val podActivation = podStateManager.activationTime?.takeIf { enabled && podStateManager.isPodRunning }
+
+        if (overnightReminderShownForPod != null && overnightReminderShownForPod != podActivation) {
+            rxBus.send(EventDismissNotification(Notification.OMNIPOD_POD_EXPIRES_OVERNIGHT))
+            overnightReminderShownForPod = null
+        }
+        if (podActivation == null || overnightReminderShownForPod == podActivation) return
+
+        val expiry = podStateManager.expiry ?: return
+        val reminderHour = sp.getInt(R.string.key_omnipod_dash_overnight_expiration_reminder_hour, 21).coerceIn(0, 23)
+        val wakeHour = sp.getInt(R.string.key_omnipod_dash_overnight_expiration_wake_hour, 8).coerceIn(0, 23)
+        val nightStart = now.with(LocalTime.of(reminderHour, 0)).let { if (it.isAfter(now)) it.minusDays(1) else it }
+        val nightEnd = nightStart.with(LocalTime.of(wakeHour, 0)).let { if (it.isAfter(nightStart)) it else it.plusDays(1) }
+
+        if (now.isBefore(nightEnd) && expiry.isBefore(nightEnd)) {
+            showNotification(
+                Notification.OMNIPOD_POD_EXPIRES_OVERNIGHT,
+                rh.gs(
+                    R.string.omnipod_dash_overnight_expiration_reminder,
+                    dateUtil.dateAndTimeString(expiry.toInstant().toEpochMilli()),
+                    dateUtil.dateAndTimeString(expiry.plusHours(POD_GRACE_PERIOD_HOURS).toInstant().toEpochMilli())
+                ),
+                Notification.NORMAL,
+                null
+            )
+            overnightReminderShownForPod = podActivation
         }
     }
 

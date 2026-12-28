@@ -75,6 +75,36 @@
 
         <SwitchPreference
             android:defaultValue="true"
+            android:key="@string/key_omnipod_dash_overnight_expiration_reminder_enabled"
+            android:summary="@string/omnipod_dash_preferences_overnight_expiration_reminder_enabled_summary"
+            android:title="@string/omnipod_dash_preferences_overnight_expiration_reminder_enabled" />
+
+        <app.aaps.core.validators.ValidatingEditTextPreference
+            android:defaultValue="21"
+            android:dependency="@string/key_omnipod_dash_overnight_expiration_reminder_enabled"
+            android:digits="0123456789"
+            android:inputType="number"
+            android:key="@string/key_omnipod_dash_overnight_expiration_reminder_hour"
+            android:title="@string/omnipod_dash_preferences_overnight_expiration_reminder_hour"
+            app:useSimpleSummaryProvider="true"
+            validate:maxNumber="23"
+            validate:minNumber="0"
+            validate:testType="numericRange" />
+
+        <app.aaps.core.validators.ValidatingEditTextPreference
+            android:defaultValue="8"
+            android:dependency="@string/key_omnipod_dash_overnight_expiration_reminder_enabled"
+            android:digits="0123456789"
+            android:inputType="number"
+            android:key="@string/key_omnipod_dash_overnight_expiration_wake_hour"
+            android:title="@string/omnipod_dash_preferences_overnight_expiration_wake_hour"
+            app:useSimpleSummaryProvider="true"
+            validate:maxNumber="23"
+            validate:minNumber="0"
+            validate:testType="numericRange" />
+
+        <SwitchPreference
+            android:defaultValue="true"
             android:key="@string/key_omnipod_common_low_reservoir_alert_enabled"
             android:title="@string/omnipod_common_preferences_low_reservoir_alert_enabled" />
 
