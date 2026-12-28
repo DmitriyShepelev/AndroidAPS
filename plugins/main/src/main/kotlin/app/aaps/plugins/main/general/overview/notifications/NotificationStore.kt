@@ -82,6 +82,9 @@ class NotificationStore @Inject constructor(
                 if (store[i].soundId != null) uiInteraction.stopAlarm("Removed " + store[i].text)
                 aapsLogger.debug(LTag.NOTIFICATION, "Notification removed: " + store[i].text)
                 store.removeAt(i)
+                // Other alerts stay in the notification shade, but a leftover "replace pod" would refer to the wrong pod
+                if (id == Notification.OMNIPOD_POD_EXPIRES_OVERNIGHT)
+                    (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(id)
                 return true
             }
         }
@@ -142,6 +145,8 @@ class NotificationStore @Inject constructor(
         val mNotificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(CHANNEL_ID, CHANNEL_ID, NotificationManager.IMPORTANCE_HIGH)
         mNotificationManager.createNotificationChannel(channel)
+        // Left over from before an app restart; the pump driver raises it again if it still applies
+        mNotificationManager.cancel(Notification.OMNIPOD_POD_EXPIRES_OVERNIGHT)
     }
 
     @Synchronized
